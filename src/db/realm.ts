@@ -2,7 +2,9 @@ import Realm from 'realm';
 import { Subtask, TaskRecord } from './schemas/Task';
 
 const schema = [TaskRecord, Subtask];
-const schemaVersion = 1;
+// Bumped for the Phase 5 addition of TaskRecord.dueAt - additive, so Realm
+// migrates existing local files automatically without a custom migration fn.
+const schemaVersion = 2;
 
 let realmInstance: Realm | null = null;
 let currentUid: string | null = null;

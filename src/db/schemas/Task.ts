@@ -24,6 +24,7 @@ export class TaskRecord extends Realm.Object<TaskRecord> {
   note!: string;
   priority!: 'High' | 'Medium' | 'Low';
   dueLabel!: string;
+  dueAt!: number;
   done!: boolean;
   subs!: Realm.List<Subtask>;
   isSynced!: boolean;
@@ -40,6 +41,7 @@ export class TaskRecord extends Realm.Object<TaskRecord> {
       note: { type: 'string', default: '' },
       priority: { type: 'string', default: 'Medium' },
       dueLabel: { type: 'string', default: '' },
+      dueAt: 'int',
       done: { type: 'bool', default: false },
       subs: 'Subtask[]',
       isSynced: { type: 'bool', default: false },

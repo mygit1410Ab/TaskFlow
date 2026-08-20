@@ -17,6 +17,7 @@ export async function pushTaskToFirestore(task: Task): Promise<void> {
     note: task.note,
     priority: task.priority,
     dueLabel: task.dueLabel,
+    dueAt: task.dueAt,
     done: task.done,
     subs: task.subs,
     isDeleted: task.isDeleted,
