@@ -1,6 +1,7 @@
 import { createEntityAdapter, createSlice, PayloadAction, type EntityState, type ThunkAction, type UnknownAction } from '@reduxjs/toolkit';
 import { TaskRecord } from '@/db/schemas/Task';
 import { closeRealm, getOpenRealm, openRealmForUser } from '@/db/realm';
+import { cancelTaskReminder, syncReminderForTask } from '@/notifications/reminders';
 
 export type Priority = 'High' | 'Medium' | 'Low';
 
@@ -16,6 +17,10 @@ export interface Task {
   note: string;
   priority: Priority;
   dueLabel: string;
+  // Epoch ms the task is due - drives reminder scheduling (src/notifications/reminders.ts).
+  // dueLabel stays a display string separately since the Add screen only offers a few
+  // preset due options rather than a full date/time picker (see README).
+  dueAt: number;
   done: boolean;
   subs: Subtask[];
   // Offline-sync bookkeeping (see src/db/schemas/Task.ts for the Realm-side twin) -
@@ -46,8 +51,8 @@ const initialState: TasksState = tasksAdapter.getInitialState({
 // Minimal slice of RootState this file (and syncEngine.ts) actually needs,
 // to avoid a circular import with src/store/index.ts (which imports this
 // slice's reducer).
-type StateWithAuth = { auth: { user: { uid: string } | null } };
-export type AppThunk<R = void> = ThunkAction<R, StateWithAuth, unknown, UnknownAction>;
+type ThunkState = { auth: { user: { uid: string } | null }; settings: { remindersEnabled: boolean } };
+export type AppThunk<R = void> = ThunkAction<R, ThunkState, unknown, UnknownAction>;
 
 export function toTask(record: TaskRecord): Task {
   return {
@@ -57,6 +62,7 @@ export function toTask(record: TaskRecord): Task {
     note: record.note,
     priority: record.priority,
     dueLabel: record.dueLabel,
+    dueAt: record.dueAt,
     done: record.done,
     subs: Array.from(record.subs).map(s => ({ title: s.title, done: s.done })),
     isSynced: record.isSynced,
@@ -158,8 +164,8 @@ export function tasksSessionEnded(): AppThunk {
   };
 }
 
-export function taskAdded(input: { title: string; note: string; priority: Priority; dueLabel: string; subs: Subtask[] }): AppThunk {
-  return (dispatch, getState) => {
+export function taskAdded(input: { title: string; note: string; priority: Priority; dueLabel: string; dueAt: number; subs: Subtask[] }): AppThunk<Promise<void>> {
+  return async (dispatch, getState) => {
     const realm = getOpenRealm();
     const ownerId = getState().auth.user?.uid;
     if (!realm || !ownerId) return;
@@ -171,6 +177,7 @@ export function taskAdded(input: { title: string; note: string; priority: Priori
       note: input.note || 'No notes yet.',
       priority: input.priority,
       dueLabel: input.dueLabel,
+      dueAt: input.dueAt,
       done: false,
       subs: input.subs,
       isSynced: false,
@@ -179,11 +186,12 @@ export function taskAdded(input: { title: string; note: string; priority: Priori
     };
     realm.write(() => realm.create(TaskRecord, task));
     dispatch(taskAddedLocal(task));
+    await syncReminderForTask(task, getState().settings.remindersEnabled);
   };
 }
 
-export function taskToggled(id: string): AppThunk {
-  return dispatch => {
+export function taskToggled(id: string): AppThunk<Promise<void>> {
+  return async (dispatch, getState) => {
     const realm = getOpenRealm();
     const record = realm?.objectForPrimaryKey(TaskRecord, id);
     if (!realm || !record) return;
@@ -193,11 +201,12 @@ export function taskToggled(id: string): AppThunk {
       record.isSynced = false;
     });
     dispatch(taskToggledLocal(id));
+    await syncReminderForTask(toTask(record), getState().settings.remindersEnabled);
   };
 }
 
-export function taskDeleted(id: string): AppThunk {
-  return dispatch => {
+export function taskDeleted(id: string): AppThunk<Promise<void>> {
+  return async dispatch => {
     const realm = getOpenRealm();
     const record = realm?.objectForPrimaryKey(TaskRecord, id);
     if (!realm || !record) return;
@@ -209,6 +218,7 @@ export function taskDeleted(id: string): AppThunk {
       record.isSynced = false;
     });
     dispatch(taskDeletedLocal(id));
+    await cancelTaskReminder(id);
   };
 }
 

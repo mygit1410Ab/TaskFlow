@@ -1,6 +1,7 @@
 import { TaskRecord } from '@/db/schemas/Task';
 import { getOpenRealm } from '@/db/realm';
 import { fetchRemoteTasksForUser, pushTaskToFirestore } from '@/api/firebase/firestore';
+import { syncReminderForTask } from '@/notifications/reminders';
 import { syncStarted, syncFinished, syncFailed, taskSyncedLocal, tasksMergedLocal, toTask, type AppThunk, type Task } from './tasksSlice';
 
 // Push-then-pull, both keyed by the same last-write-wins rule on updatedAt:
@@ -9,7 +10,7 @@ import { syncStarted, syncFinished, syncFailed, taskSyncedLocal, tasksMergedLoca
 // merged in. A more careful app would do field-level merge instead of a
 // whole-record overwrite - see INTERVIEW_PREP.md for the tradeoff.
 export function runSync(uid: string): AppThunk<Promise<void>> {
-  return async dispatch => {
+  return async (dispatch, getState) => {
     const realm = getOpenRealm();
     if (!realm) return;
 
@@ -40,7 +41,13 @@ export function runSync(uid: string): AppThunk<Promise<void>> {
           }
         }
       });
-      if (merged.length) dispatch(tasksMergedLocal(merged));
+      if (merged.length) {
+        dispatch(tasksMergedLocal(merged));
+        const remindersEnabled = getState().settings.remindersEnabled;
+        for (const task of merged) {
+          await syncReminderForTask(task, remindersEnabled);
+        }
+      }
 
       dispatch(syncFinished());
     } catch (err) {
