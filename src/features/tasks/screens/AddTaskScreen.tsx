@@ -22,6 +22,7 @@ export function AddTaskScreen() {
   const [due, setDue] = useState(DUE_OPTIONS[0]);
   const [subs, setSubs] = useState<Subtask[]>([]);
   const [subInput, setSubInput] = useState('');
+  const [error, setError] = useState<string | null>(null);
 
   const reset = () => {
     setTitle('');
@@ -30,6 +31,7 @@ export function AddTaskScreen() {
     setDue(DUE_OPTIONS[0]);
     setSubs([]);
     setSubInput('');
+    setError(null);
   };
 
   const handleAddSub = () => {
@@ -39,7 +41,11 @@ export function AddTaskScreen() {
   };
 
   const handleSave = () => {
-    if (!title.trim()) return;
+    if (!title.trim()) {
+      setError('Give the task a title first.');
+      return;
+    }
+    setError(null);
     dispatch(taskAdded({ title: title.trim(), note: note.trim(), priority, dueLabel: due.label, dueAt: due.getDueAt(), subs }));
     reset();
     navigation.navigate('Tasks');
@@ -129,6 +135,8 @@ export function AddTaskScreen() {
             </View>
           </View>
         </View>
+
+        {error && <Text style={[typeScale.caption, { color: colors.priorityHigh }]}>{error}</Text>}
 
         <Pressable onPress={handleSave} style={[styles.saveButton, { backgroundColor: colors.accent }]}>
           <Text style={{ color: colors.accentInk, fontSize: 16, fontWeight: '600' }}>Save task</Text>
