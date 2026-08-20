@@ -1,0 +1,56 @@
+# Development phases
+
+Tracking doc for the take-home build. Each phase should leave the app in a
+runnable state - later phases replace placeholder logic (seeded local
+state, no-op auth) rather than bolting features on unfinished ones.
+
+## Phase 1 - Foundation & Architecture ✅
+
+- [x] Folder structure (`src/config`, `src/db`, `src/store`, `src/theme`, `src/navigation`, `src/features/*`, `src/shared`)
+- [x] `@/*` path alias (babel + tsconfig)
+- [x] Redux Toolkit store, `authSlice`, `tasksSlice` (entity adapter, seeded sample tasks)
+- [x] Theming: light/dark tokens pulled from the design, `ThemeProvider`/`useTheme`
+- [x] Navigation shell: `AuthStack`, bottom-tab `MainTabs`, `AppStack`, `RootNavigator`
+- [x] Screens built to the design's copy/layout, running on local state: Login, SignUp, Task list, Task detail, Add task, Profile
+- [x] Realm schema stub (`TaskRecord`, `Subtask`) - not yet wired to the store
+- [x] Multi-env config: `.env.development` / `.env.staging` / `.env.production`, `ENVFILE`-based npm scripts, Android gradle wiring
+- [x] `react-native-gesture-handler` installed ahead of Phase 3 swipe-to-delete
+
+## Phase 2 - Authentication
+
+- [ ] Create the Firebase project, enable Email/Password auth
+- [ ] Add `google-services.json` / `GoogleService-Info.plist`, install `@react-native-firebase/app` + `auth`
+- [ ] Replace the `signedIn` no-op dispatch in Login/SignUp with real `signInWithEmailAndPassword` / `createUserWithEmailAndPassword` calls
+- [ ] Resolve session on cold start via `onAuthStateChanged` (drives `auth.status: 'unknown' → ...`)
+- [ ] Error states for bad credentials / network failure on the auth screens
+
+## Phase 3 - Task Management (CRUD)
+
+- [ ] Per-user Realm (partitioned by `ownerId`), opened on sign-in / closed on sign-out
+- [ ] Swap `tasksSlice`'s CRUD reducers for thunks that read/write Realm first
+- [ ] Swipe-to-delete on task rows (`react-native-gesture-handler`)
+- [ ] Wire the Add screen's subtasks/priority/due picker to persisted data instead of local-only state
+
+## Phase 4 - Offline Sync
+
+- [ ] `@react-native-firebase/firestore`, collection name from `env.firestoreTasksCollection`
+- [ ] NetInfo connectivity watcher
+- [ ] Sync engine: push local writes queued while offline, pull remote changes, tombstone deletes via `isDeleted`
+- [ ] Conflict resolution policy (last-write-wins via `updatedAt`, documented in README once decided)
+- [ ] Replace the Task list header's local `online` toggle with real connectivity state
+
+## Phase 5 - Push Notifications
+
+- [ ] `notifee` install + permission flow
+- [ ] Schedule a local reminder on task creation/edit when a due time is set
+- [ ] Cancel/reschedule on task edit or completion
+- [ ] (Bonus, optional) `@react-native-firebase/messaging` for remote push
+
+## Phase 6 - Polish & Delivery
+
+- [ ] Bundle Instrument Sans / IBM Plex Mono font files, link natively
+- [ ] Icon set for the bottom tabs (currently text-only)
+- [ ] iOS `.xcconfig`/scheme wiring finished in Xcode
+- [ ] Unit tests: slices, sync conflict resolution, env wrapper
+- [ ] Performance pass: confirm FlatList `getItemLayout` still matches real row height once fonts land
+- [ ] Final README pass (architecture, libraries, run instructions, known limitations already drafted in Phase 1 - revisit once later phases land)
