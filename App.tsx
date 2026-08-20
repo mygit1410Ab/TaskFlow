@@ -13,10 +13,12 @@ import { ThemeProvider, useTheme } from '@/theme';
 import { RootNavigator } from '@/navigation/RootNavigator';
 import { buildNavigationTheme } from '@/navigation/navigationTheme';
 import { useAuthListener } from '@/features/auth/useAuthListener';
+import { useTasksSession } from '@/features/tasks/useTasksSession';
 
 function Navigation() {
   const { colors, isDark } = useTheme();
   useAuthListener();
+  useTasksSession();
 
   return (
     <>
