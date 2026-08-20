@@ -11,7 +11,7 @@ import { ScreenContainer } from '@/shared/components/ScreenContainer';
 // src/notifications/reminders.ts). 'teamUpdates'/'biometric' are cosmetic -
 // they track features out of this project's scope (FCM push, biometrics).
 const TOGGLES = [
-  { key: 'reminders', label: 'Due-date reminders', hint: 'Local notification 30 min before due' },
+  { key: 'reminders', label: 'Due-date reminders', hint: 'Local notification at the scheduled time' },
   { key: 'teamUpdates', label: 'Team updates', hint: 'Push when a teammate edits a shared task' },
   { key: 'biometric', label: 'Face ID lock', hint: 'Require biometrics on cold start' },
 ] as const;

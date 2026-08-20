@@ -48,7 +48,7 @@ describe('syncReminderForTask', () => {
     expect(mockNotifee.createTriggerNotification).not.toHaveBeenCalled();
   });
 
-  it('schedules a trigger notification 30 minutes before dueAt for an active, enabled, future task', async () => {
+  it('schedules a trigger notification at dueAt for an active, enabled, future task', async () => {
     const task = buildTask();
 
     await syncReminderForTask(task, true);
@@ -57,7 +57,7 @@ describe('syncReminderForTask', () => {
     expect(mockNotifee.createChannel).toHaveBeenCalled();
     expect(mockNotifee.createTriggerNotification).toHaveBeenCalledWith(
       expect.objectContaining({ id: 'task-reminder-task-1', title: task.title }),
-      expect.objectContaining({ timestamp: task.dueAt - 30 * 60 * 1000 }),
+      expect.objectContaining({ timestamp: task.dueAt }),
     );
     expect(mockNotifee.cancelTriggerNotification).not.toHaveBeenCalled();
   });

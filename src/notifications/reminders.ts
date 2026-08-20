@@ -1,16 +1,22 @@
 import notifee, { AndroidImportance, AuthorizationStatus, TriggerType, type TimestampTrigger } from '@notifee/react-native';
 import type { Task } from '@/features/tasks/tasksSlice';
 
-const CHANNEL_ID = 'task-reminders';
-// Matches the copy on the Profile screen's "Due-date reminders" toggle.
-const REMINDER_LEAD_MS = 30 * 60 * 1000;
+// Android notification sound lives on the channel and is immutable once
+// created - "-v2" so any device that already ran the app before the custom
+// sound was added gets a fresh channel instead of silently keeping the old
+// (default-sound) one.
+const CHANNEL_ID = 'task-reminders-v2';
+// Android: android/app/src/main/res/raw/task_reminder.wav (referenced without
+// extension). iOS: ios/TaskFlow/Sounds/task_reminder.wav, still needs adding
+// to the Xcode project's Copy Bundle Resources, same as the bundled fonts.
+const SOUND_NAME = 'task_reminder';
 
 function notificationId(taskId: string): string {
   return `task-reminder-${taskId}`;
 }
 
 async function ensureChannel(): Promise<void> {
-  await notifee.createChannel({ id: CHANNEL_ID, name: 'Task reminders', importance: AndroidImportance.DEFAULT });
+  await notifee.createChannel({ id: CHANNEL_ID, name: 'Task reminders', importance: AndroidImportance.DEFAULT, sound: SOUND_NAME });
 }
 
 async function ensurePermission(): Promise<boolean> {
@@ -23,20 +29,20 @@ export async function cancelTaskReminder(taskId: string): Promise<void> {
 }
 
 async function scheduleTaskReminder(task: Task): Promise<void> {
-  const triggerAt = task.dueAt - REMINDER_LEAD_MS;
-  if (triggerAt <= Date.now()) return; // don't schedule reminders that would already be due
+  if (task.dueAt <= Date.now()) return; // don't schedule reminders that would already be due
 
   const granted = await ensurePermission();
   if (!granted) return;
   await ensureChannel();
 
-  const trigger: TimestampTrigger = { type: TriggerType.TIMESTAMP, timestamp: triggerAt };
+  const trigger: TimestampTrigger = { type: TriggerType.TIMESTAMP, timestamp: task.dueAt };
   await notifee.createTriggerNotification(
     {
       id: notificationId(task.id),
       title: task.title,
-      body: `Due ${task.dueLabel}`,
-      android: { channelId: CHANNEL_ID, pressAction: { id: 'default' } },
+      body: `Due now · ${task.dueLabel}`,
+      android: { channelId: CHANNEL_ID, sound: SOUND_NAME, pressAction: { id: 'default' } },
+      ios: { sound: `${SOUND_NAME}.wav` },
     },
     trigger,
   );
