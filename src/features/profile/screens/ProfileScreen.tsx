@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { typeScale, useTheme } from '@/theme';
-import { useAppDispatch, useAppSelector } from '@/store/hooks';
-import { signedOut } from '@/features/auth/authSlice';
+import { useAppSelector } from '@/store/hooks';
+import { signOutUser } from '@/api/firebase/auth';
 import { tasksSelectors } from '@/features/tasks/tasksSlice';
 import { ScreenContainer } from '@/shared/components/ScreenContainer';
 
@@ -14,7 +14,6 @@ const TOGGLES = [
 
 export function ProfileScreen() {
   const { colors, theme, setTheme } = useTheme();
-  const dispatch = useAppDispatch();
   const user = useAppSelector(state => state.auth.user);
   const tasks = useAppSelector(tasksSelectors.selectAll);
   const [toggles, setToggles] = useState({ reminders: true, teamUpdates: true, biometric: false });
@@ -94,7 +93,7 @@ export function ProfileScreen() {
           ))}
         </View>
 
-        <Pressable onPress={() => dispatch(signedOut())} style={[styles.signOut, { borderColor: colors.line }]}>
+        <Pressable onPress={() => signOutUser()} style={[styles.signOut, { borderColor: colors.line }]}>
           <Text style={{ color: colors.priorityHigh, fontSize: 15, fontWeight: '600' }}>Sign out</Text>
         </Pressable>
       </ScrollView>

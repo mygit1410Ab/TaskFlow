@@ -1,9 +1,8 @@
 import React, { useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useTheme, typeScale } from '@/theme';
-import { useAppDispatch } from '@/store/hooks';
-import { signedIn } from '@/features/auth/authSlice';
+import { signUpWithEmail, authErrorMessage } from '@/api/firebase/auth';
 import { ScreenContainer } from '@/shared/components/ScreenContainer';
 import type { AuthStackParamList } from '@/navigation/types';
 
@@ -11,21 +10,28 @@ type Props = NativeStackScreenProps<AuthStackParamList, 'SignUp'>;
 
 export function SignUpScreen({ navigation }: Props) {
   const { colors } = useTheme();
-  const dispatch = useAppDispatch();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [showError, setShowError] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
 
-  const handleCreateAccount = () => {
+  const handleCreateAccount = async () => {
     if (!name.trim() || !email.trim() || !password.trim()) {
-      setShowError(true);
+      setError('Fill in your name, email and password to continue.');
       return;
     }
-    setShowError(false);
-    // Placeholder until Phase 2 wires this up to
-    // @react-native-firebase/auth's createUserWithEmailAndPassword.
-    dispatch(signedIn({ uid: 'local-dev-user', email: email.trim(), displayName: name.trim() }));
+    setError(null);
+    setSubmitting(true);
+    try {
+      await signUpWithEmail(email.trim(), password, name.trim());
+      // useAuthListener picks up the resulting session and flips
+      // auth.status - no local navigation/dispatch needed here.
+    } catch (err) {
+      setError(authErrorMessage(err));
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -66,17 +72,20 @@ export function SignUpScreen({ navigation }: Props) {
           </View>
         </View>
 
-        {showError && (
-          <Text style={[typeScale.caption, { color: colors.priorityHigh, marginTop: 12 }]}>
-            Fill in your name, email and password to continue.
-          </Text>
+        {error && (
+          <Text style={[typeScale.caption, { color: colors.priorityHigh, marginTop: 12 }]}>{error}</Text>
         )}
 
         <Pressable
           onPress={handleCreateAccount}
-          style={[styles.primaryButton, { backgroundColor: colors.accent }]}
+          disabled={submitting}
+          style={[styles.primaryButton, { backgroundColor: colors.accent, opacity: submitting ? 0.7 : 1 }]}
         >
-          <Text style={[styles.primaryButtonText, { color: colors.accentInk }]}>Create account</Text>
+          {submitting ? (
+            <ActivityIndicator color={colors.accentInk} />
+          ) : (
+            <Text style={[styles.primaryButtonText, { color: colors.accentInk }]}>Create account</Text>
+          )}
         </Pressable>
 
         <View style={styles.footer}>

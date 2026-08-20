@@ -1,9 +1,8 @@
 import React, { useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useTheme, typeScale } from '@/theme';
-import { useAppDispatch } from '@/store/hooks';
-import { signedIn } from '@/features/auth/authSlice';
+import { signInWithEmail, authErrorMessage } from '@/api/firebase/auth';
 import { ScreenContainer } from '@/shared/components/ScreenContainer';
 import type { AuthStackParamList } from '@/navigation/types';
 
@@ -11,20 +10,27 @@ type Props = NativeStackScreenProps<AuthStackParamList, 'Login'>;
 
 export function LoginScreen({ navigation }: Props) {
   const { colors } = useTheme();
-  const dispatch = useAppDispatch();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [showError, setShowError] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
 
-  const handleSignIn = () => {
+  const handleSignIn = async () => {
     if (!email.trim() || !password.trim()) {
-      setShowError(true);
+      setError('Enter an email and password to continue.');
       return;
     }
-    setShowError(false);
-    // Placeholder until Phase 2 wires this up to
-    // @react-native-firebase/auth's signInWithEmailAndPassword.
-    dispatch(signedIn({ uid: 'local-dev-user', email: email.trim(), displayName: null }));
+    setError(null);
+    setSubmitting(true);
+    try {
+      await signInWithEmail(email.trim(), password);
+      // useAuthListener picks up the resulting session and flips
+      // auth.status - no local navigation/dispatch needed here.
+    } catch (err) {
+      setError(authErrorMessage(err));
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -63,17 +69,20 @@ export function LoginScreen({ navigation }: Props) {
           </View>
         </View>
 
-        {showError && (
-          <Text style={[typeScale.caption, { color: colors.priorityHigh, marginTop: 12 }]}>
-            Enter an email and password to continue.
-          </Text>
+        {error && (
+          <Text style={[typeScale.caption, { color: colors.priorityHigh, marginTop: 12 }]}>{error}</Text>
         )}
 
         <Pressable
           onPress={handleSignIn}
-          style={[styles.primaryButton, { backgroundColor: colors.accent }]}
+          disabled={submitting}
+          style={[styles.primaryButton, { backgroundColor: colors.accent, opacity: submitting ? 0.7 : 1 }]}
         >
-          <Text style={[styles.primaryButtonText, { color: colors.accentInk }]}>Sign in</Text>
+          {submitting ? (
+            <ActivityIndicator color={colors.accentInk} />
+          ) : (
+            <Text style={[styles.primaryButtonText, { color: colors.accentInk }]}>Sign in</Text>
+          )}
         </Pressable>
 
         <View style={styles.footer}>
