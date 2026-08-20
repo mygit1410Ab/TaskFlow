@@ -84,13 +84,16 @@ export function AddTaskScreen() {
       </View>
 
       <ScrollView contentContainerStyle={styles.content}>
-        <TextInput
-          value={title}
-          onChangeText={setTitle}
-          placeholder="What needs doing?"
-          placeholderTextColor={colors.muted}
-          style={[styles.titleInput, { color: colors.ink }]}
-        />
+        <View style={styles.section}>
+          <Text style={[typeScale.label, { color: colors.muted }]}>Title</Text>
+          <TextInput
+            value={title}
+            onChangeText={setTitle}
+            placeholder="What needs doing?"
+            placeholderTextColor={colors.muted}
+            style={[styles.titleInput, { backgroundColor: colors.surface, borderColor: colors.line, color: colors.ink }]}
+          />
+        </View>
         <TextInput
           value={note}
           onChangeText={setNote}
@@ -184,7 +187,12 @@ const styles = StyleSheet.create({
     gap: 20,
   },
   titleInput: {
-    fontSize: 25,
+    marginTop: 9,
+    borderWidth: 1,
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    fontSize: 20,
     fontWeight: '600',
   },
   noteInput: {
