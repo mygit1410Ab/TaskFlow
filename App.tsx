@@ -14,11 +14,13 @@ import { RootNavigator } from '@/navigation/RootNavigator';
 import { buildNavigationTheme } from '@/navigation/navigationTheme';
 import { useAuthListener } from '@/features/auth/useAuthListener';
 import { useTasksSession } from '@/features/tasks/useTasksSession';
+import { useSyncEngine } from '@/features/tasks/useSyncEngine';
 
 function Navigation() {
   const { colors, isDark } = useTheme();
   useAuthListener();
   useTasksSession();
+  useSyncEngine();
 
   return (
     <>
