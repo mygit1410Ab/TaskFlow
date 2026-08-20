@@ -4,6 +4,13 @@ import { fetchRemoteTasksForUser, pushTaskToFirestore } from '@/api/firebase/fir
 import { syncReminderForTask } from '@/notifications/reminders';
 import { syncStarted, syncFinished, syncFailed, taskSyncedLocal, tasksMergedLocal, toTask, type AppThunk, type Task } from './tasksSlice';
 
+// Last-write-wins conflict rule, pulled out as a pure function so it's
+// directly unit-testable without a Realm/Firestore round trip - a remote
+// record only wins if there's no local copy yet, or it's strictly newer.
+export function isRemoteNewer(remote: Pick<Task, 'updatedAt'>, local: Pick<Task, 'updatedAt'> | undefined | null): boolean {
+  return !local || remote.updatedAt > local.updatedAt;
+}
+
 // Push-then-pull, both keyed by the same last-write-wins rule on updatedAt:
 // local pending writes go up first so they aren't clobbered by whatever the
 // server currently has, then remote changes newer than what's on-device get
@@ -35,7 +42,7 @@ export function runSync(uid: string): AppThunk<Promise<void>> {
       realm.write(() => {
         for (const remote of remoteTasks) {
           const local = realm.objectForPrimaryKey(TaskRecord, remote.id);
-          if (!local || remote.updatedAt > local.updatedAt) {
+          if (isRemoteNewer(remote, local)) {
             realm.create(TaskRecord, remote, true);
             merged.push(remote);
           }
