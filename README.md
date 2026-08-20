@@ -5,9 +5,9 @@ edited locally against a Realm database and reconciled with Firestore once
 the device is back online, so the app stays fully usable on a flight or in a
 dead zone.
 
-Status: **Phase 1 (Foundation & Architecture)** and **Phase 3 (Task
-Management)** are done; **Phase 2 (Authentication)** is in progress (Android
-wired to a real Firebase project, iOS pending). See
+Status: **Phase 1 (Foundation)**, **Phase 3 (Task Management)**, and
+**Phase 4 (Offline Sync)** are done; **Phase 2 (Authentication)** is in
+progress (Android wired to a real Firebase project, iOS pending). See
 [`PHASES.md`](./PHASES.md) for what's built vs. still tracked, and
 [`INTERVIEW_PREP.md`](./INTERVIEW_PREP.md) for the reasoning behind the
 bigger calls below.
@@ -46,8 +46,7 @@ benefits from the adapter's built-in selectors instead of hand-rolled array
 lookups. Task CRUD (`taskAdded`, `taskToggled`, `taskDeleted`,
 `subtaskToggled`) is now thunks that write to Realm first, then update
 Redux with the same plain-reducer shape Phase 1 shipped - the action names
-and call sites in screens never had to change. Phase 4 adds a Firestore
-sync pass on top of the same Realm writes.
+and call sites in screens never had to change.
 
 **Offline storage.** Realm (`src/db/schemas/Task.ts`) is the source of truth
 on-device, one file per signed-in user (`src/db/realm.ts`'s
@@ -57,6 +56,21 @@ data between them. `useTasksSession` opens that user's Realm and hydrates
 carries `isSynced` / `isDeleted` so the sync engine can do a cheap
 tombstone-based reconciliation with Firestore instead of diffing full
 documents - deletes set `isDeleted: true` rather than removing the row.
+
+**Offline sync.** `src/features/tasks/syncEngine.ts`'s `runSync(uid)` is
+push-then-pull: it pushes every Realm record with `isSynced == false` to
+Firestore (via `src/api/firebase/firestore.ts`), then pulls every remote
+document for that `ownerId` and merges it in. The merge rule is last-write-
+wins on `updatedAt` - a remote doc only overwrites the local record if it's
+strictly newer, so a push that just happened isn't immediately clobbered by
+the pull that follows it. A merged record with `isDeleted: true` gets
+removed from Redux the same way a local delete does
+(`tasksMergedLocal`/`taskDeletedLocal` both end at `tasksAdapter.removeOne`)
+- Realm keeps the tombstone either way. `useSyncEngine` (mounted in
+`App.tsx`) watches `@react-native-community/netinfo` and triggers a sync on
+reconnect or sign-in; the Task list header's sync pill and queue banner (now
+backed by real `tasks.online`/`tasks.syncing` state, not the Phase 1
+placeholder toggle) also expose a manual "Sync now".
 
 **Theming.** `ThemeProvider` follows the system color scheme by default with
 a manual override (see the Profile screen), exposing a small `colors` /
@@ -81,6 +95,7 @@ Firebase setup below), not in `.env`.
 | Local notifications | `notifee` (Phase 5) | Handles scheduled/repeating reminders without a custom native module |
 | Env config | `react-native-config` | Standard bare-RN multi-environment story (`ENVFILE` + per-platform native wiring) |
 | Gestures | `react-native-gesture-handler` | Swipe-to-delete on task rows, via `PanGestureHandler` + RN's `Animated` (no Reanimated dependency needed for a binary open/closed swipe) |
+| Connectivity | `@react-native-community/netinfo` | Drives the real online/offline state that triggers the sync engine |
 
 ## Running the app
 
@@ -120,12 +135,15 @@ on iOS).
 
 ### Firebase setup
 
-A Firebase project exists with Email/Password auth enabled.
+A Firebase project exists with Email/Password auth and Firestore enabled.
 `android/app/google-services.json` is in place (gitignored) and the
 `google-services` Gradle plugin is wired up in `android/build.gradle` /
 `android/app/build.gradle`. iOS still needs `GoogleService-Info.plist`
-dropped into `ios/TaskFlow/` (gitignored, same as Android) before auth will
-work there. Firestore itself isn't wired up yet - that's Phase 4.
+dropped into `ios/TaskFlow/` (gitignored, same as Android) before auth or
+sync will work there. The Firestore collection Realm syncs against is
+whichever `FIRESTORE_TASKS_COLLECTION` value is active for the current
+environment (see `.env.<environment>`) - no manual Firestore console setup
+beyond enabling it is required, since documents are created on first write.
 
 Release builds sign with `android/keystore.properties` (gitignored, see
 `android/keystore.properties.example` for the template) if present, and
@@ -148,11 +166,19 @@ fall back to debug signing otherwise.
   script) needs a manual step in Xcode - see
   `node_modules/react-native-config/README.md` - this wasn't verifiable
   without a Mac.
-- Task add/toggle/delete and the swipe gesture are implemented but not
-  manually verified on a device/emulator in this environment (see
-  `PHASES.md`).
+- Task add/toggle/delete, the swipe gesture, and the sync engine are
+  implemented but not manually verified on a device/emulator in this
+  environment (see `PHASES.md`).
 - No automated tests beyond the default App render test yet (now with
-  Jest mocks for `@react-native-firebase/app`/`auth` and `realm` under
-  `__mocks__/`); Phase 6 adds real coverage for the slices and sync logic.
-- Firestore sync isn't wired up yet - `isSynced` stays `false` on every
-  local write until Phase 4.
+  Jest mocks for `@react-native-firebase/app`/`auth`/`firestore`, `realm`,
+  `react-native-config`, and the official `@react-native-community/netinfo`
+  mock under `__mocks__/`); Phase 6 adds real coverage for the slices and
+  sync logic.
+- The sync engine pulls the whole Firestore collection for the signed-in
+  user on every run rather than filtering by a last-synced timestamp - fine
+  at take-home scale, but a real app with a large task history would want
+  an incremental pull (and a composite Firestore index to support it).
+- Conflict resolution is last-write-wins on the whole record, not a
+  field-level merge - two offline edits to different fields on the same
+  task will have one silently overwrite the other on sync. See
+  `INTERVIEW_PREP.md` for the tradeoff.

@@ -30,18 +30,30 @@ for free later if this went further than the take-home scope.
 
 ## "Walk me through the offline sync design."
 
-Not built yet (Phase 4), but the groundwork is already in the schema so
-I can talk through the plan concretely:
-- Every local write sets `isSynced: false` and bumps `updatedAt`.
-- A NetInfo listener triggers a flush when connectivity returns: push
-  everything with `isSynced: false`, then pull anything remotely newer.
+`syncEngine.ts`'s `runSync(uid)` is push-then-pull, in that order
+deliberately:
+- **Push:** every Realm record with `isSynced: false` gets written to its
+  Firestore doc (id as the doc id), then flipped to `isSynced: true`
+  locally. This runs first so a push that just happened can't immediately
+  get overwritten by the pull step reading stale server state.
+- **Pull:** fetch every remote doc where `ownerId == uid`, and for each one,
+  overwrite the local Realm record only if `remote.updatedAt >
+  local.updatedAt`. Anything not strictly newer is left alone (it's either
+  already in sync, or it's a local edit still waiting to be pushed).
 - Deletes are tombstoned (`isDeleted: true`) rather than removed outright,
-  so a delete that happened offline can still be pushed once reconnected
-  instead of the record silently reappearing.
-- Conflict policy I'd default to: last-write-wins on `updatedAt`, since
-  task edits are low-stakes compared to, say, financial data - I'd call
-  out that a more careful app (this one, given more time) would probably
-  do field-level merge instead of whole-record overwrite.
+  so a delete made offline still pushes correctly, and a delete pulled from
+  another device removes the row from Redux the same way a local delete
+  does - Realm keeps the tombstone in both cases so it can't be
+  resurrected by a stale pull later.
+- **Trigger points:** on reconnect and on sign-in-while-online (both via
+  `useSyncEngine`'s NetInfo listener), plus a manual "Sync now" in the UI.
+- Conflict policy is last-write-wins on `updatedAt`, whole-record - I'd
+  flag honestly that this means two offline edits to *different fields* on
+  the same task will have one clobber the other on sync, not merge. A more
+  careful version would do field-level merge; I judged that not worth the
+  complexity for a task manager's stakes in the time available, but it's
+  the first thing I'd point to as the "known simplification," not
+  something I'd pretend wasn't a tradeoff.
 
 ## "Why Redux Toolkit's entity adapter for tasks?"
 
@@ -133,3 +145,9 @@ wiring needs a manual Xcode step I couldn't verify without a Mac.
   `@react-native-firebase`, both of which need custom native code that
   Expo's managed workflow complicates (would need a dev client either
   way, at which point the managed-workflow benefit mostly disappears).
+- **"Doesn't your NetInfo listener re-trigger sync on every network event,
+  not just offline→online transitions?"** - Fair catch, and yes: I didn't
+  debounce it or track the previous connectivity state. It's harmless
+  (re-running sync with nothing pending is a cheap no-op read), just not
+  as tight as it could be - I'd add an edge-triggered check (`wasOffline
+  && isOnline`) before calling this production-hardened.

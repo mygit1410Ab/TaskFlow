@@ -38,13 +38,18 @@ state, no-op auth) rather than bolting features on unfinished ones.
 - [x] Jest mock for `realm` (`__mocks__/realm.js`) - the native binding isn't available under Jest (or built at all in this sandboxed dev environment, see known limitations)
 - [ ] Manual verification on a real device/emulator (add/toggle/delete/swipe, persisting across app restarts) - not run yet in this environment
 
-## Phase 4 - Offline Sync
+## Phase 4 - Offline Sync ✅
 
-- [ ] `@react-native-firebase/firestore`, collection name from `env.firestoreTasksCollection`
-- [ ] NetInfo connectivity watcher
-- [ ] Sync engine: push local writes queued while offline, pull remote changes, tombstone deletes via `isDeleted`
-- [ ] Conflict resolution policy (last-write-wins via `updatedAt`, documented in README once decided)
-- [ ] Replace the Task list header's local `online` toggle with real connectivity state
+- [x] `@react-native-firebase/firestore` - `src/api/firebase/firestore.ts` reads/writes the collection named by `env.firestoreTasksCollection`
+- [x] NetInfo connectivity watcher (`useSyncEngine`) - replaces the Phase 1 placeholder toggle in the Task list header with real `state.tasks.online`
+- [x] Sync engine (`src/features/tasks/syncEngine.ts`): push-then-pull - pushes every Realm record with `isSynced == false`, then pulls remote docs for the user and merges them in
+- [x] Conflict resolution: last-write-wins on `updatedAt`, whole-record overwrite (documented in README/INTERVIEW_PREP.md, including the field-level-merge tradeoff)
+- [x] Deletes tombstone through cleanly: `isDeleted: true` pushes like any other field, and a merged remote delete removes the row from Redux (`tasksMergedLocal`) same as a local delete does
+- [x] Sync triggers: on reconnect, on sign-in while already online, and manually via the "Sync now" button in the queue banner / tapping the sync pill
+- [x] `syncing` state surfaced in the UI (queue banner shows "Flushing write-ahead log…" + spinner)
+- [x] Jest mocks for `@react-native-firebase/firestore`, `@react-native-community/netinfo` (official mock via `moduleNameMapper`), and `react-native-config` (needed once `env.ts` was reachable in the test's import graph for the first time)
+- [ ] Manual end-to-end verification (two devices/sessions syncing, offline edit + reconnect, conflicting edits) - not run yet, no devices in this environment
+- [ ] Not implemented: incremental pull (currently re-fetches the whole collection per user rather than filtering by a last-synced timestamp) - fine at this data scale, called out as a scaling gap in README
 
 ## Phase 5 - Push Notifications
 
