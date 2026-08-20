@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import DateTimePicker, { DateTimePickerAndroid, type DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import { useNavigation } from '@react-navigation/native';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import { priorityColor, typeScale, useTheme } from '@/theme';
 import { useAppDispatch } from '@/store/hooks';
 import { taskAdded, type Priority, type Subtask } from '@/features/tasks/tasksSlice';
-import { DUE_OPTIONS } from '@/features/tasks/dueDates';
+import { defaultDueDate, formatDueLabel } from '@/features/tasks/dueDates';
 import { ScreenContainer } from '@/shared/components/ScreenContainer';
 import type { MainTabParamList } from '@/navigation/types';
 
@@ -19,7 +20,8 @@ export function AddTaskScreen() {
   const [title, setTitle] = useState('');
   const [note, setNote] = useState('');
   const [priority, setPriority] = useState<Priority>('Medium');
-  const [due, setDue] = useState(DUE_OPTIONS[0]);
+  const [dueDate, setDueDate] = useState<Date>(defaultDueDate);
+  const [showIOSPicker, setShowIOSPicker] = useState(false);
   const [subs, setSubs] = useState<Subtask[]>([]);
   const [subInput, setSubInput] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -28,7 +30,7 @@ export function AddTaskScreen() {
     setTitle('');
     setNote('');
     setPriority('Medium');
-    setDue(DUE_OPTIONS[0]);
+    setDueDate(defaultDueDate());
     setSubs([]);
     setSubInput('');
     setError(null);
@@ -40,13 +42,37 @@ export function AddTaskScreen() {
     setSubInput('');
   };
 
+  const openDuePicker = () => {
+    if (Platform.OS === 'android') {
+      DateTimePickerAndroid.open({
+        value: dueDate,
+        mode: 'date',
+        onChange: (dateEvent: DateTimePickerEvent, pickedDate?: Date) => {
+          if (dateEvent.type !== 'set' || !pickedDate) return;
+          DateTimePickerAndroid.open({
+            value: dueDate,
+            mode: 'time',
+            onChange: (timeEvent: DateTimePickerEvent, pickedTime?: Date) => {
+              if (timeEvent.type !== 'set' || !pickedTime) return;
+              const merged = new Date(pickedDate);
+              merged.setHours(pickedTime.getHours(), pickedTime.getMinutes(), 0, 0);
+              setDueDate(merged);
+            },
+          });
+        },
+      });
+    } else {
+      setShowIOSPicker(true);
+    }
+  };
+
   const handleSave = () => {
     if (!title.trim()) {
       setError('Give the task a title first.');
       return;
     }
     setError(null);
-    dispatch(taskAdded({ title: title.trim(), note: note.trim(), priority, dueLabel: due.label, dueAt: due.getDueAt(), subs }));
+    dispatch(taskAdded({ title: title.trim(), note: note.trim(), priority, dueLabel: formatDueLabel(dueDate), dueAt: dueDate.getTime(), subs }));
     reset();
     navigation.navigate('Tasks');
   };
@@ -96,20 +122,20 @@ export function AddTaskScreen() {
 
         <View style={styles.section}>
           <Text style={[typeScale.label, { color: colors.muted }]}>Due</Text>
-          <View style={styles.chipRow}>
-            {DUE_OPTIONS.map(d => {
-              const active = due.label === d.label;
-              return (
-                <Pressable
-                  key={d.label}
-                  onPress={() => setDue(d)}
-                  style={[styles.chip, { borderColor: active ? 'transparent' : colors.line, backgroundColor: active ? colors.ink : 'transparent' }]}
-                >
-                  <Text style={{ color: active ? colors.bg : colors.muted, fontWeight: '600', fontSize: 14 }}>{d.label}</Text>
-                </Pressable>
-              );
-            })}
-          </View>
+          <Pressable onPress={openDuePicker} style={[styles.dueButton, { borderColor: colors.line, backgroundColor: colors.surface }]}>
+            <Text style={[typeScale.body, { color: colors.ink }]}>{formatDueLabel(dueDate)}</Text>
+          </Pressable>
+          {Platform.OS === 'ios' && showIOSPicker && (
+            <DateTimePicker
+              value={dueDate}
+              mode="datetime"
+              display="spinner"
+              onChange={(event: DateTimePickerEvent, pickedDate?: Date) => {
+                setShowIOSPicker(false);
+                if (event.type === 'set' && pickedDate) setDueDate(pickedDate);
+              }}
+            />
+          )}
         </View>
 
         <View style={styles.section}>
@@ -183,6 +209,16 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  dueButton: {
+    marginTop: 9,
+    height: 46,
+    borderRadius: 12,
+    borderWidth: 1,
+    paddingHorizontal: 14,
+    justifyContent: 'center',
+    alignSelf: 'flex-start',
+    minWidth: 180,
   },
   subRow: {
     flexDirection: 'row',

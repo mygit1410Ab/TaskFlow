@@ -7,6 +7,7 @@ import type { Task } from '@/features/tasks/tasksSlice';
 export const ROW_HEIGHT = 74;
 const ROW_SPACING = 10;
 const OPEN_OFFSET = -88;
+const SOON_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 interface Props {
   task: Task;
@@ -18,7 +19,10 @@ interface Props {
 function TaskRowComponent({ task, onToggle, onOpen, onDelete }: Props) {
   const { colors } = useTheme();
   const stripe = priorityColor(colors, task.priority);
-  const soon = /Today|Yesterday/.test(task.dueLabel) && !task.done;
+  // Overdue or due within a day - driven by the real dueAt timestamp
+  // rather than matching against dueLabel text, which is free-form now
+  // that it comes from a date/time picker instead of fixed presets.
+  const soon = !task.done && task.dueAt <= Date.now() + SOON_WINDOW_MS;
   const doneSubs = task.subs.filter(s => s.done).length;
 
   const translateX = useRef(new Animated.Value(0)).current;
