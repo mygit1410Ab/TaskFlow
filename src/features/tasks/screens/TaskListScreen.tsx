@@ -1,10 +1,11 @@
-import React, { useCallback, useMemo, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import React, { useCallback, useMemo } from 'react';
+import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { typeScale, useTheme } from '@/theme';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import { filterChanged, queryChanged, taskDeleted, taskToggled, tasksSelectors, TasksState } from '@/features/tasks/tasksSlice';
+import { runSync } from '@/features/tasks/syncEngine';
 import { ROW_HEIGHT, TaskRow } from '@/features/tasks/components/TaskRow';
 import { ScreenContainer } from '@/shared/components/ScreenContainer';
 import type { AppStackParamList } from '@/navigation/types';
@@ -15,11 +16,13 @@ export function TaskListScreen() {
   const { colors } = useTheme();
   const dispatch = useAppDispatch();
   const navigation = useNavigation<NativeStackNavigationProp<AppStackParamList>>();
-  const [online, setOnline] = useState(true);
+  const uid = useAppSelector(state => state.auth.user?.uid);
 
   const tasks = useAppSelector(tasksSelectors.selectAll);
   const filter = useAppSelector(state => state.tasks.filter);
   const query = useAppSelector(state => state.tasks.query);
+  const online = useAppSelector(state => state.tasks.online);
+  const syncing = useAppSelector(state => state.tasks.syncing);
 
   const openCount = tasks.filter(t => !t.done).length;
   const queuedCount = tasks.filter(t => !t.isSynced).length;
@@ -36,6 +39,9 @@ export function TaskListScreen() {
   const handleToggle = useCallback((id: string) => dispatch(taskToggled(id)), [dispatch]);
   const handleDelete = useCallback((id: string) => dispatch(taskDeleted(id)), [dispatch]);
   const handleOpen = useCallback((id: string) => navigation.navigate('TaskDetail', { taskId: id }), [navigation]);
+  const handleSyncNow = useCallback(() => {
+    if (uid) dispatch(runSync(uid));
+  }, [dispatch, uid]);
 
   return (
     <ScreenContainer edges={['top']}>
@@ -48,12 +54,19 @@ export function TaskListScreen() {
             </Text>
           </View>
           <Pressable
-            onPress={() => setOnline(v => !v)}
+            onPress={handleSyncNow}
+            disabled={!online || syncing}
             style={[styles.syncPill, { borderColor: colors.line, backgroundColor: colors.surface }]}
           >
-            <View style={[styles.syncDot, { backgroundColor: online ? colors.priorityLow : colors.priorityHigh }]} />
+            <View
+              style={[
+                styles.syncDot,
+                { backgroundColor: online ? colors.priorityLow : colors.priorityHigh },
+                syncing && { opacity: 0.6 },
+              ]}
+            />
             <Text style={[typeScale.mono, { color: online ? colors.muted : colors.priorityHigh }]}>
-              {online ? 'Online' : 'Offline'}
+              {syncing ? 'Syncing' : online ? 'Online' : 'Offline'}
             </Text>
           </Pressable>
         </View>
@@ -90,11 +103,24 @@ export function TaskListScreen() {
         </View>
       </View>
 
-      {!online && (
+      {(!online || queuedCount > 0 || syncing) && (
         <View style={[styles.queueBanner, { backgroundColor: colors.surface2, borderBottomColor: colors.line2 }]}>
           <Text style={[typeScale.mono, { color: colors.muted, flex: 1 }]}>
-            {queuedCount} pending mutation{queuedCount === 1 ? '' : 's'} held locally
+            {syncing
+              ? 'Flushing write-ahead log…'
+              : queuedCount
+                ? `${queuedCount} pending mutation${queuedCount === 1 ? '' : 's'}${online ? ' ready to push' : ' held locally'}`
+                : 'Offline - local Realm only'}
           </Text>
+          {syncing ? (
+            <ActivityIndicator size="small" color={colors.muted} />
+          ) : (
+            online && (
+              <Pressable onPress={handleSyncNow} style={[styles.syncNowButton, { borderColor: colors.line }]}>
+                <Text style={{ color: colors.ink, fontSize: 12, fontWeight: '600' }}>Sync now</Text>
+              </Pressable>
+            )
+          )}
         </View>
       )}
 
@@ -170,9 +196,18 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   queueBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
     paddingHorizontal: 20,
     paddingVertical: 11,
     borderBottomWidth: 1,
+  },
+  syncNowButton: {
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingHorizontal: 11,
+    paddingVertical: 5,
   },
   listContent: {
     padding: 20,
