@@ -1,11 +1,15 @@
 import React, { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { typeScale, useTheme } from '@/theme';
-import { useAppSelector } from '@/store/hooks';
+import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import { signOutUser } from '@/api/firebase/auth';
 import { tasksSelectors } from '@/features/tasks/tasksSlice';
+import { remindersToggled } from '@/features/settings/settingsSlice';
 import { ScreenContainer } from '@/shared/components/ScreenContainer';
 
+// 'reminders' is wired to real notification scheduling (settingsSlice +
+// src/notifications/reminders.ts). 'teamUpdates'/'biometric' are cosmetic -
+// they track features out of this project's scope (FCM push, biometrics).
 const TOGGLES = [
   { key: 'reminders', label: 'Due-date reminders', hint: 'Local notification 30 min before due' },
   { key: 'teamUpdates', label: 'Team updates', hint: 'Push when a teammate edits a shared task' },
@@ -14,9 +18,23 @@ const TOGGLES = [
 
 export function ProfileScreen() {
   const { colors, theme, setTheme } = useTheme();
+  const dispatch = useAppDispatch();
   const user = useAppSelector(state => state.auth.user);
   const tasks = useAppSelector(tasksSelectors.selectAll);
-  const [toggles, setToggles] = useState({ reminders: true, teamUpdates: true, biometric: false });
+  const remindersEnabled = useAppSelector(state => state.settings.remindersEnabled);
+  const [toggles, setToggles] = useState({ teamUpdates: true, biometric: false });
+
+  const toggleValues: Record<(typeof TOGGLES)[number]['key'], boolean> = {
+    reminders: remindersEnabled,
+    ...toggles,
+  };
+  const handleToggle = (key: (typeof TOGGLES)[number]['key']) => {
+    if (key === 'reminders') {
+      dispatch(remindersToggled());
+      return;
+    }
+    setToggles(prev => ({ ...prev, [key]: !prev[key] }));
+  };
 
   const done = tasks.filter(t => t.done).length;
   const open = tasks.length - done;
@@ -79,15 +97,15 @@ export function ProfileScreen() {
           {TOGGLES.map((t, i) => (
             <Pressable
               key={t.key}
-              onPress={() => setToggles(prev => ({ ...prev, [t.key]: !prev[t.key] }))}
+              onPress={() => handleToggle(t.key)}
               style={[styles.toggleRow, i > 0 && { borderTopWidth: 1, borderTopColor: colors.line2 }]}
             >
               <View style={{ flex: 1 }}>
                 <Text style={[typeScale.bodyMedium, { color: colors.ink }]}>{t.label}</Text>
                 <Text style={[typeScale.caption, { color: colors.muted, marginTop: 2 }]}>{t.hint}</Text>
               </View>
-              <View style={[styles.track, { backgroundColor: toggles[t.key] ? colors.accent : colors.line }]}>
-                <View style={[styles.knob, { left: toggles[t.key] ? 21 : 3 }]} />
+              <View style={[styles.track, { backgroundColor: toggleValues[t.key] ? colors.accent : colors.line }]}>
+                <View style={[styles.knob, { left: toggleValues[t.key] ? 21 : 3 }]} />
               </View>
             </Pressable>
           ))}

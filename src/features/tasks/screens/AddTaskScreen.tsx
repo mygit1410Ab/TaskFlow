@@ -5,11 +5,11 @@ import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import { priorityColor, typeScale, useTheme } from '@/theme';
 import { useAppDispatch } from '@/store/hooks';
 import { taskAdded, type Priority, type Subtask } from '@/features/tasks/tasksSlice';
+import { DUE_OPTIONS } from '@/features/tasks/dueDates';
 import { ScreenContainer } from '@/shared/components/ScreenContainer';
 import type { MainTabParamList } from '@/navigation/types';
 
 const PRIORITIES: Priority[] = ['High', 'Medium', 'Low'];
-const DUE_OPTIONS = ['Today', 'Tomorrow', 'Next week'];
 
 export function AddTaskScreen() {
   const { colors } = useTheme();
@@ -40,7 +40,7 @@ export function AddTaskScreen() {
 
   const handleSave = () => {
     if (!title.trim()) return;
-    dispatch(taskAdded({ title: title.trim(), note: note.trim(), priority, dueLabel: due, subs }));
+    dispatch(taskAdded({ title: title.trim(), note: note.trim(), priority, dueLabel: due.label, dueAt: due.getDueAt(), subs }));
     reset();
     navigation.navigate('Tasks');
   };
@@ -92,14 +92,14 @@ export function AddTaskScreen() {
           <Text style={[typeScale.label, { color: colors.muted }]}>Due</Text>
           <View style={styles.chipRow}>
             {DUE_OPTIONS.map(d => {
-              const active = due === d;
+              const active = due.label === d.label;
               return (
                 <Pressable
-                  key={d}
+                  key={d.label}
                   onPress={() => setDue(d)}
                   style={[styles.chip, { borderColor: active ? 'transparent' : colors.line, backgroundColor: active ? colors.ink : 'transparent' }]}
                 >
-                  <Text style={{ color: active ? colors.bg : colors.muted, fontWeight: '600', fontSize: 14 }}>{d}</Text>
+                  <Text style={{ color: active ? colors.bg : colors.muted, fontWeight: '600', fontSize: 14 }}>{d.label}</Text>
                 </Pressable>
               );
             })}
