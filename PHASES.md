@@ -70,6 +70,13 @@ state, no-op auth) rather than bolting features on unfinished ones.
 - [x] `dueDates.ts` rewritten: `defaultDueDate()` (tomorrow 9am, the picker's starting value) + `formatDueLabel(date)` (contextual "Today/Tomorrow/`Wed 21 Aug` · time" display string, computed from the picked date)
 - [x] `TaskRow`'s "due soon" highlight now compares `task.dueAt` against `Date.now()` directly instead of regex-matching `dueLabel` text (which is free-form now, not a fixed set of presets)
 
+### Notification reliability fixes (found after initial Phase 5 delivery)
+
+- [x] **Real bug fixed:** notification small icon - Android forces the status-bar icon to a white silhouette regardless of what's passed, so the full-color app icon rendered as an unrecognizable blurry blob (effectively "not visible"). Generated a proper `ic_notification` silhouette (just the checkmark glyph, white on transparent) at all 5 densities via `sharp`, from the same source artwork as the app icon - see `android/app/src/main/res/drawable-*dpi/ic_notification.png`. Wired via `android.smallIcon` in `reminders.ts`.
+- [x] **Real bug fixed:** notifications not delivered when the app process is killed - Notifee schedules trigger notifications on Android's WorkManager by default, which is deferrable background work, not guaranteed to survive the app being killed (especially on OEMs with aggressive task killers). Switched to `alarmManager: { type: AlarmType.SET_AND_ALLOW_WHILE_IDLE }`, Android's actual mechanism for user-visible timed alerts (fires via a broadcast even with the app process dead), without needing the special `SCHEDULE_EXACT_ALARM` permission (that's only required by the `SET_EXACT*` variants, deliberately not used).
+- [x] Regression test strengthened (`reminders.test.ts`) to assert both `android.smallIcon` and `alarmManager` are present on every scheduled trigger notification.
+- [ ] Not addressed: surviving a full **device reboot** (distinct from just the app being killed) - Android clears all AlarmManager alarms on boot, and this Notifee version doesn't ship its own boot-rescheduling receiver, so a reminder scheduled before a reboot would need the app to be reopened once to get rescheduled. Not raised by the original bug report, but a known gap.
+
 ## Phase 6 - Polish & Delivery (in progress)
 
 - [x] Bundled the real Instrument Sans (variable font, one file - `fontWeight` selects Regular/Medium/SemiBold rather than separate family names) and IBM Plex Mono Regular font files - see `licenses/fonts/` for their OFL license text

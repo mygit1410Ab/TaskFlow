@@ -99,6 +99,20 @@ the first time a reminder actually needs scheduling, rather than an
 upfront cold-boot prompt. `settingsSlice.remindersEnabled` backs the
 Profile screen's toggle for real.
 
+Two things that looked fine in code but weren't, once actually tried on a
+device: the notification used the full-color app icon as its status-bar
+icon, which Android forces to a white silhouette on the alpha channel
+regardless - the result was an unrecognizable blob, not "not showing," but
+close enough to it. `android/app/src/main/res/drawable-*dpi/ic_notification.png`
+is a proper silhouette (just the checkmark, white on transparent, generated
+from the same source artwork via `sharp`) wired through `android.smallIcon`.
+Separately, notifications didn't survive the app being killed - Notifee's
+default trigger mechanism on Android is WorkManager, which is deferrable
+background work, not the OS's actual timed-alert mechanism. Trigger
+notifications now use `alarmManager: { type: AlarmType.SET_AND_ALLOW_WHILE_IDLE }`
+instead, which fires via a broadcast even with the app process dead, and
+doesn't need the special exact-alarm permission.
+
 **Theming.** `ThemeProvider` follows the system color scheme by default with
 a manual override (see the Profile screen), exposing a small `colors` /
 `typeScale` token set consumed directly in `StyleSheet` objects rather than
@@ -265,10 +279,15 @@ limitations for what that means for confidence level.
   dragged into the Xcode project's "Copy Bundle Resources" build phase
   (see Fonts/Notification sound above) - not verifiable without a Mac,
   same root cause as the `.xcconfig` item above.
-- No exact-alarm permission requested on Android, so reminder timing is
-  "inexact" per the OS's battery-saving rules (can drift by a few minutes)
-  rather than to-the-second, even though it's now scheduled for the exact
-  picked time rather than a rounded-off lead time.
+- No exact-alarm permission requested on Android (`SET_AND_ALLOW_WHILE_IDLE`,
+  not `SET_EXACT_AND_ALLOW_WHILE_IDLE`), so reminder timing can drift by a
+  few minutes under the OS's battery-saving rules rather than firing to
+  the second - the tradeoff for not needing the special permission dialog.
+- Notifications don't survive a full device **reboot** - Android clears
+  AlarmManager alarms on boot, and this Notifee version doesn't register
+  its own boot-rescheduling receiver, so a reminder scheduled before a
+  reboot needs the app reopened once to get rescheduled. Being killed
+  (backgrounded, swiped away, low-memory reap) is handled; a reboot isn't.
 - The Android date/time picker chains two native dialogs (date, then
   time) via two sequential `DateTimePickerAndroid.open()` calls rather
   than one combined `datetime` mode, because Android's picker only

@@ -163,6 +163,39 @@ you ask once without the user going to Settings. `ensurePermission()` only
 runs inside `scheduleTaskReminder`, so the prompt appears the first time
 it's actually earned: right after creating a task with a future due date.
 
+## "Two notification bugs made it past you initially - what were they, and what does that say about the testing gap?"
+
+Worth being direct about both, since they're exactly the kind of thing unit
+tests against mocks can't catch:
+
+- **The status-bar icon looked wrong.** I'd never set `android.smallIcon`,
+  so Notifee fell back to the app's own launcher icon - except Android
+  doesn't render status-bar icons in color at all; it forces everything to
+  a white silhouette on the alpha channel. A full-color icon (green
+  gradient, cream badge, checkmark) becomes a shapeless white blob under
+  that transform, not a recognizable icon. The fix was generating an actual
+  silhouette asset - just the checkmark, white on transparent, at all five
+  Android densities - from the same source artwork via `sharp`, and pointing
+  `smallIcon` at it.
+- **Reminders silently didn't fire once the app was killed.** Notifee
+  schedules trigger notifications on Android's WorkManager unless you say
+  otherwise, and WorkManager is explicitly *deferrable* background work -
+  it's built for "eventually, when convenient," not "wake the device and
+  show this at 3pm." AlarmManager is the actual OS primitive for
+  user-visible timed alerts, and it's what `alarmManager: { type:
+  AlarmType.SET_AND_ALLOW_WHILE_IDLE }` switches to.
+
+What it says about the testing gap: my unit tests asserted the *shape* of
+the call into Notifee (right id, right timestamp, right title) against a
+mock - they had no way to know that shape was wrong at a platform-rendering
+level, because that's not something a mock can represent. Both bugs are in
+the category "correct as far as the JS/TS type system and my own mock can
+see, wrong once real Android gets involved" - which is exactly the
+boundary I'd flagged up front (see "How did you decide what to unit test")
+as the thing unit tests against mocks can't cover. It's also why I called
+out end-to-end device verification as unverified rather than implying the
+test suite covered it.
+
 ## "Why real font files now, when you skipped them before?"
 
 Not indecision - sequencing. Every earlier phase deliberately avoided
