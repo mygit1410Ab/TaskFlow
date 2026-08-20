@@ -4,7 +4,7 @@ import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { typeScale, useTheme } from '@/theme';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
-import { filterChanged, queryChanged, taskToggled, tasksSelectors, TasksState } from '@/features/tasks/tasksSlice';
+import { filterChanged, queryChanged, taskDeleted, taskToggled, tasksSelectors, TasksState } from '@/features/tasks/tasksSlice';
 import { ROW_HEIGHT, TaskRow } from '@/features/tasks/components/TaskRow';
 import { ScreenContainer } from '@/shared/components/ScreenContainer';
 import type { AppStackParamList } from '@/navigation/types';
@@ -34,6 +34,7 @@ export function TaskListScreen() {
   }, [tasks, filter, query]);
 
   const handleToggle = useCallback((id: string) => dispatch(taskToggled(id)), [dispatch]);
+  const handleDelete = useCallback((id: string) => dispatch(taskDeleted(id)), [dispatch]);
   const handleOpen = useCallback((id: string) => navigation.navigate('TaskDetail', { taskId: id }), [navigation]);
 
   return (
@@ -101,7 +102,7 @@ export function TaskListScreen() {
         data={visible}
         keyExtractor={item => item.id}
         contentContainerStyle={styles.listContent}
-        renderItem={({ item }) => <TaskRow task={item} onToggle={handleToggle} onOpen={handleOpen} />}
+        renderItem={({ item }) => <TaskRow task={item} onToggle={handleToggle} onOpen={handleOpen} onDelete={handleDelete} />}
         getItemLayout={(_, index) => ({ length: ROW_HEIGHT + 10, offset: (ROW_HEIGHT + 10) * index, index })}
         initialNumToRender={8}
         windowSize={7}
