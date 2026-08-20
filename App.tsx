@@ -12,9 +12,11 @@ import { store } from '@/store';
 import { ThemeProvider, useTheme } from '@/theme';
 import { RootNavigator } from '@/navigation/RootNavigator';
 import { buildNavigationTheme } from '@/navigation/navigationTheme';
+import { useAuthListener } from '@/features/auth/useAuthListener';
 
 function Navigation() {
   const { colors, isDark } = useTheme();
+  useAuthListener();
 
   return (
     <>

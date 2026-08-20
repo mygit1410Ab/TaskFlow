@@ -14,10 +14,11 @@ interface AuthState {
   error: string | null;
 }
 
-// `status` starts 'unauthenticated' rather than 'unknown' until Phase 2 wires up
-// Firebase's onAuthStateChanged listener to resolve a persisted session on boot.
+// Starts 'unknown' - useAuthListener resolves this to 'authenticated' or
+// 'unauthenticated' once Firebase reports the persisted session (or lack of
+// one) on boot. RootNavigator shows a spinner for the 'unknown' window.
 const initialState: AuthState = {
-  status: 'unauthenticated',
+  status: 'unknown',
   user: null,
   error: null,
 };
