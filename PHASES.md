@@ -51,12 +51,17 @@ state, no-op auth) rather than bolting features on unfinished ones.
 - [ ] Manual end-to-end verification (two devices/sessions syncing, offline edit + reconnect, conflicting edits) - not run yet, no devices in this environment
 - [ ] Not implemented: incremental pull (currently re-fetches the whole collection per user rather than filtering by a last-synced timestamp) - fine at this data scale, called out as a scaling gap in README
 
-## Phase 5 - Push Notifications
+## Phase 5 - Push Notifications ✅
 
-- [ ] `notifee` install + permission flow
-- [ ] Schedule a local reminder on task creation/edit when a due time is set
-- [ ] Cancel/reschedule on task edit or completion
-- [ ] (Bonus, optional) `@react-native-firebase/messaging` for remote push
+- [x] `notifee` install; permission requested lazily the first time a reminder actually needs scheduling (not an upfront cold-boot prompt)
+- [x] Added `Task.dueAt` (epoch ms) - the Add screen's preset due chips (`src/features/tasks/dueDates.ts`) now compute a real timestamp, not just the `dueLabel` display string. Deliberate scope cut: no full date/time picker, see README
+- [x] Realm schema bumped to `schemaVersion: 2` for the additive `dueAt` field
+- [x] `src/notifications/reminders.ts`'s `syncReminderForTask(task, remindersEnabled)` is the single entry point: cancels if reminders are off / task is done or deleted, otherwise (re)schedules 30 minutes before `dueAt` - called from `taskAdded`/`taskToggled` (cancel-or-reschedule on completion toggle) and from the sync engine's merge step (a remote edit updates the local reminder too); `taskDeleted` cancels directly
+- [x] New `settingsSlice` (`remindersEnabled`) backs the Profile screen's "Due-date reminders" toggle for real, replacing local-only state; the other two toggles (team updates, biometric lock) stay cosmetic placeholders - out of scope (bonus FCM / biometrics)
+- [x] Android manifest: `POST_NOTIFICATIONS` permission added; exact-alarm permission deliberately not requested (inexact scheduling is fine at this scope, avoids Play Store review friction)
+- [x] Jest mock for `@notifee/react-native` (`__mocks__/`)
+- [ ] (Bonus, not attempted) `@react-native-firebase/messaging` for remote push
+- [ ] Manual verification (a scheduled reminder actually firing on a device, permission prompt flow) - not run yet, no device in this environment
 
 ## Phase 6 - Polish & Delivery
 

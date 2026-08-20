@@ -5,12 +5,12 @@ edited locally against a Realm database and reconciled with Firestore once
 the device is back online, so the app stays fully usable on a flight or in a
 dead zone.
 
-Status: **Phase 1 (Foundation)**, **Phase 3 (Task Management)**, and
-**Phase 4 (Offline Sync)** are done; **Phase 2 (Authentication)** is in
-progress (Android wired to a real Firebase project, iOS pending). See
-[`PHASES.md`](./PHASES.md) for what's built vs. still tracked, and
-[`INTERVIEW_PREP.md`](./INTERVIEW_PREP.md) for the reasoning behind the
-bigger calls below.
+Status: **Phase 1 (Foundation)**, **Phase 3 (Task Management)**,
+**Phase 4 (Offline Sync)**, and **Phase 5 (Push Notifications)** are done;
+**Phase 2 (Authentication)** is in progress (Android wired to a real
+Firebase project, iOS pending). See [`PHASES.md`](./PHASES.md) for what's
+built vs. still tracked, and [`INTERVIEW_PREP.md`](./INTERVIEW_PREP.md) for
+the reasoning behind the bigger calls below.
 
 ## Architecture
 
@@ -72,6 +72,20 @@ reconnect or sign-in; the Task list header's sync pill and queue banner (now
 backed by real `tasks.online`/`tasks.syncing` state, not the Phase 1
 placeholder toggle) also expose a manual "Sync now".
 
+**Push notifications.** Local only (the assignment's core requirement;
+remote/FCM push is the optional bonus, not attempted). `Task.dueAt` (epoch
+ms) is computed from the Add screen's preset due chips
+(`src/features/tasks/dueDates.ts`) - a deliberate scope cut instead of a
+full date/time picker. `src/notifications/reminders.ts`'s
+`syncReminderForTask(task, remindersEnabled)` is the single entry point
+CRUD thunks and the sync engine's merge step all call: it cancels the
+task's reminder if reminders are off, the task is done, or it's deleted,
+otherwise it (re)schedules a Notifee trigger notification 30 minutes before
+`dueAt` (skipping anything already in the past). Notification permission is
+requested lazily, the first time a reminder actually needs scheduling,
+rather than an upfront cold-boot prompt. `settingsSlice.remindersEnabled`
+backs the Profile screen's toggle for real.
+
 **Theming.** `ThemeProvider` follows the system color scheme by default with
 a manual override (see the Profile screen), exposing a small `colors` /
 `typeScale` token set consumed directly in `StyleSheet` objects rather than
@@ -92,7 +106,7 @@ Firebase setup below), not in `.env`.
 | Navigation | `@react-navigation/native`, `native-stack`, `bottom-tabs` | Native-stack for perf, bottom tabs to match the Tasks/Add/Profile IA |
 | Offline storage | `realm` | Reactive local queries and a schema close to the TS models, avoids hand-written SQL migrations |
 | Auth / cloud sync target | `@react-native-firebase/*` | Native SDK rather than the Firebase JS SDK - better background/offline behavior on RN |
-| Local notifications | `notifee` (Phase 5) | Handles scheduled/repeating reminders without a custom native module |
+| Local notifications | `notifee` | Handles scheduled trigger notifications (task reminders) without a custom native module |
 | Env config | `react-native-config` | Standard bare-RN multi-environment story (`ENVFILE` + per-platform native wiring) |
 | Gestures | `react-native-gesture-handler` | Swipe-to-delete on task rows, via `PanGestureHandler` + RN's `Animated` (no Reanimated dependency needed for a binary open/closed swipe) |
 | Connectivity | `@react-native-community/netinfo` | Drives the real online/offline state that triggers the sync engine |
@@ -166,14 +180,22 @@ fall back to debug signing otherwise.
   script) needs a manual step in Xcode - see
   `node_modules/react-native-config/README.md` - this wasn't verifiable
   without a Mac.
-- Task add/toggle/delete, the swipe gesture, and the sync engine are
-  implemented but not manually verified on a device/emulator in this
-  environment (see `PHASES.md`).
+- Task add/toggle/delete, the swipe gesture, the sync engine, and
+  scheduled reminders are implemented but not manually verified on a
+  device/emulator in this environment (see `PHASES.md`) - in particular,
+  a Notifee permission prompt and an actual reminder firing have not been
+  seen fire for real.
 - No automated tests beyond the default App render test yet (now with
   Jest mocks for `@react-native-firebase/app`/`auth`/`firestore`, `realm`,
-  `react-native-config`, and the official `@react-native-community/netinfo`
-  mock under `__mocks__/`); Phase 6 adds real coverage for the slices and
-  sync logic.
+  `react-native-config`, `@notifee/react-native`, and the official
+  `@react-native-community/netinfo` mock under `__mocks__/`); Phase 6 adds
+  real coverage for the slices and sync logic.
+- Due dates come from three preset chips (Today/Tomorrow/Next week), each
+  mapped to a fixed default time, not a real date/time picker - see
+  `src/features/tasks/dueDates.ts` and `INTERVIEW_PREP.md`.
+- No exact-alarm permission requested on Android, so reminder timing is
+  "inexact" per the OS's battery-saving rules (can drift by a few minutes)
+  rather than to-the-second.
 - The sync engine pulls the whole Firestore collection for the signed-in
   user on every run rather than filtering by a last-synced timestamp - fine
   at take-home scale, but a real app with a large task history would want

@@ -121,11 +121,49 @@ which differ per Firebase project rather than per env var. I'd flag that
 android wiring (the gradle plugin apply) is done, iOS's scheme-level
 wiring needs a manual Xcode step I couldn't verify without a Mac.
 
+## "Walk me through how task reminders work."
+
+`syncReminderForTask(task, remindersEnabled)` in
+`src/notifications/reminders.ts` is the one function that owns a task's
+reminder state, called from every place a task can change in a way that
+affects it - `taskAdded`, `taskToggled` (marking done cancels it, marking
+active again reschedules it), and the sync engine's merge step (so an edit
+made on another device updates the local reminder too). `taskDeleted`
+cancels directly since there's no ambiguity there. Centralizing it this way
+means I never had to reason about reminder state at more than one call
+site - the alternative (each thunk deciding for itself whether to
+schedule/cancel) is exactly the kind of thing that drifts out of sync as
+the app grows.
+
+Inside, it cancels if reminders are off / the task is done / it's deleted,
+otherwise it schedules a Notifee trigger notification 30 minutes before
+`Task.dueAt`, skipping anything already in the past.
+
+## "Where does `dueAt` actually come from - is there a date picker?"
+
+No, deliberately not. The Add screen offers three preset chips (Today /
+Tomorrow / Next week), each mapped to a fixed default time in
+`src/features/tasks/dueDates.ts`. A full date/time picker would need
+another native dependency (`@react-native-community/datetimepicker`) and
+meaningfully more UI for something that isn't the point being assessed
+here - I'd rather ship the reminder *pipeline* (schedule/cancel/reschedule
+tied correctly to task lifecycle) working correctly against a simplified
+input than a real picker feeding into a half-working pipeline.
+
+## "Why request notification permission lazily instead of on app launch?"
+
+Asking for permission before the user has done anything that needs it is a
+common way to get an automatic "Don't allow" - iOS in particular only lets
+you ask once without the user going to Settings. `ensurePermission()` only
+runs inside `scheduleTaskReminder`, so the prompt appears the first time
+it's actually earned: right after creating a task with a future due date.
+
 ## "What would you do differently with more time?"
 
 - Bundle the actual Instrument Sans / IBM Plex Mono fonts instead of
   falling back to system fonts.
 - Field-level conflict merge instead of last-write-wins for sync.
+- A real date/time picker instead of the three preset due chips.
 - A proper icon set on the tab bar (currently text-only, deliberately, to
   avoid pulling in an SVG/icon dependency before it earned its place).
 - Integration tests around the sync engine specifically, since that's
@@ -151,3 +189,9 @@ wiring needs a manual Xcode step I couldn't verify without a Mac.
   (re-running sync with nothing pending is a cheap no-op read), just not
   as tight as it could be - I'd add an edge-triggered check (`wasOffline
   && isOnline`) before calling this production-hardened.
+- **"Have you actually seen a reminder fire?"** - No, and I'd say so
+  directly rather than hedge. Notifee's native module needs a real device
+  or emulator, which this environment didn't have. The scheduling logic,
+  permission flow, and cancel/reschedule wiring are implemented and
+  type-checked, but the notification itself has not been visually
+  confirmed to appear.
