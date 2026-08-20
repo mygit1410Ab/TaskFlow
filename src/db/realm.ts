@@ -1,22 +1,28 @@
 import Realm from 'realm';
 import { Subtask, TaskRecord } from './schemas/Task';
 
-// A single shared config for now. Once auth lands in Phase 2 this moves to a
-// per-user realm (partitioned by ownerId) so signing out can cleanly close
-// and discard the previous user's local database.
-export const realmConfig: Realm.Configuration = {
-  schema: [TaskRecord, Subtask],
-  schemaVersion: 1,
-};
+const schema = [TaskRecord, Subtask];
+const schemaVersion = 1;
 
 let realmInstance: Realm | null = null;
+let currentUid: string | null = null;
 
-export async function getRealm(): Promise<Realm> {
-  if (realmInstance && !realmInstance.isClosed) {
+// One Realm file per signed-in user (path keyed by uid) so signing out and
+// back in as someone else on the same device never mixes task data -
+// there's no cross-account filtering to get wrong because there's nothing
+// to filter.
+export async function openRealmForUser(uid: string): Promise<Realm> {
+  if (realmInstance && !realmInstance.isClosed && currentUid === uid) {
     return realmInstance;
   }
-  realmInstance = await Realm.open(realmConfig);
+  closeRealm();
+  realmInstance = await Realm.open({ schema, schemaVersion, path: `${uid}.realm` });
+  currentUid = uid;
   return realmInstance;
+}
+
+export function getOpenRealm(): Realm | null {
+  return realmInstance && !realmInstance.isClosed ? realmInstance : null;
 }
 
 export function closeRealm(): void {
@@ -24,4 +30,5 @@ export function closeRealm(): void {
     realmInstance.close();
   }
   realmInstance = null;
+  currentUid = null;
 }
