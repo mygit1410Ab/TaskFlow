@@ -66,6 +66,21 @@ yarn-error.log
 # testing
 /coverage
 
+# local Claude Code project notes
+CLAUDE.md
+.claude/
+
+# environment overrides (committed .env.<environment> files are the samples)
+.env
+.env.local
+
+# react-native-config codegen
+ios/tmp.xcconfig
+
+# Firebase native config - added locally once a real project exists (Phase 2)
+android/app/google-services.json
+ios/**/GoogleService-Info.plist
+
 # Yarn
 .yarn/*
 !.yarn/patches
