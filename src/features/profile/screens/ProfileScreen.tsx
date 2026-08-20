@@ -8,12 +8,11 @@ import { remindersToggled } from '@/features/settings/settingsSlice';
 import { ScreenContainer } from '@/shared/components/ScreenContainer';
 
 // 'reminders' is wired to real notification scheduling (settingsSlice +
-// src/notifications/reminders.ts). 'teamUpdates'/'biometric' are cosmetic -
-// they track features out of this project's scope (FCM push, biometrics).
+// src/notifications/reminders.ts). 'teamUpdates' is cosmetic - it tracks a
+// feature out of this project's scope (bonus FCM push).
 const TOGGLES = [
   { key: 'reminders', label: 'Due-date reminders', hint: 'Local notification at the scheduled time' },
   { key: 'teamUpdates', label: 'Team updates', hint: 'Push when a teammate edits a shared task' },
-  { key: 'biometric', label: 'Face ID lock', hint: 'Require biometrics on cold start' },
 ] as const;
 
 export function ProfileScreen() {
@@ -22,7 +21,7 @@ export function ProfileScreen() {
   const user = useAppSelector(state => state.auth.user);
   const tasks = useAppSelector(tasksSelectors.selectAll);
   const remindersEnabled = useAppSelector(state => state.settings.remindersEnabled);
-  const [toggles, setToggles] = useState({ teamUpdates: true, biometric: false });
+  const [toggles, setToggles] = useState({ teamUpdates: true });
 
   const toggleValues: Record<(typeof TOGGLES)[number]['key'], boolean> = {
     reminders: remindersEnabled,
