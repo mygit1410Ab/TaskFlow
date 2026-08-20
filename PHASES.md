@@ -16,13 +16,16 @@ state, no-op auth) rather than bolting features on unfinished ones.
 - [x] Multi-env config: `.env.development` / `.env.staging` / `.env.production`, `ENVFILE`-based npm scripts, Android gradle wiring
 - [x] `react-native-gesture-handler` installed ahead of Phase 3 swipe-to-delete
 
-## Phase 2 - Authentication
+## Phase 2 - Authentication (in progress)
 
-- [ ] Create the Firebase project, enable Email/Password auth
-- [ ] Add `google-services.json` / `GoogleService-Info.plist`, install `@react-native-firebase/app` + `auth`
-- [ ] Replace the `signedIn` no-op dispatch in Login/SignUp with real `signInWithEmailAndPassword` / `createUserWithEmailAndPassword` calls
-- [ ] Resolve session on cold start via `onAuthStateChanged` (drives `auth.status: 'unknown' → ...`)
-- [ ] Error states for bad credentials / network failure on the auth screens
+- [x] Firebase project created, Android wired up (`google-services.json` + gradle plugin, gitignored)
+- [ ] iOS wiring (`GoogleService-Info.plist`) - not added yet, Android-only for now
+- [x] Install `@react-native-firebase/app` + `auth`
+- [x] `src/api/firebase/auth.ts` - real `signInWithEmailAndPassword` / `createUserWithEmailAndPassword` / `signOut` calls, replacing the Phase 1 no-op dispatches
+- [x] Resolve session on cold start via `onAuthStateChanged` (`useAuthListener` drives `auth.status: 'unknown' → ...`)
+- [x] Error states for bad credentials / network failure on Login/SignUp (`authErrorMessage` maps Firebase error codes to copy)
+- [x] Jest mocks for `@react-native-firebase/app`/`auth` (`__mocks__/`) so tests don't need a real native runtime
+- [ ] Manual end-to-end verification against the real Firebase project (sign up, sign in, wrong password, cold-start session restore) - not run yet, no device/emulator in this environment
 
 ## Phase 3 - Task Management (CRUD)
 
