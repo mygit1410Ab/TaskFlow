@@ -81,6 +81,9 @@ ios/tmp.xcconfig
 android/app/google-services.json
 ios/**/GoogleService-Info.plist
 
+# release signing credentials - see android/keystore.properties.example
+android/keystore.properties
+
 # Yarn
 .yarn/*
 !.yarn/patches
