@@ -82,18 +82,22 @@ backed by real `tasks.online`/`tasks.syncing` state, not the Phase 1
 placeholder toggle) also expose a manual "Sync now".
 
 **Push notifications.** Local only (the assignment's core requirement;
-remote/FCM push is the optional bonus, not attempted). `Task.dueAt` (epoch
-ms) is computed from the Add screen's preset due chips
-(`src/features/tasks/dueDates.ts`) - a deliberate scope cut instead of a
-full date/time picker. `src/notifications/reminders.ts`'s
-`syncReminderForTask(task, remindersEnabled)` is the single entry point
-CRUD thunks and the sync engine's merge step all call: it cancels the
-task's reminder if reminders are off, the task is done, or it's deleted,
-otherwise it (re)schedules a Notifee trigger notification 30 minutes before
-`dueAt` (skipping anything already in the past). Notification permission is
-requested lazily, the first time a reminder actually needs scheduling,
-rather than an upfront cold-boot prompt. `settingsSlice.remindersEnabled`
-backs the Profile screen's toggle for real.
+remote/FCM push is the optional bonus, not attempted). The Add screen's Due
+field is a real date + time picker (`@react-native-community/datetimepicker`
+- Android chains the native date dialog into the time dialog via
+`DateTimePickerAndroid.open`; iOS uses the inline `datetime`-mode picker),
+producing `Task.dueAt` (epoch ms) directly; `dueDates.ts`'s
+`formatDueLabel()` derives the display string ("Today · 5:00 PM", etc.)
+from that same date, so the two can't drift apart. `src/notifications/
+reminders.ts`'s `syncReminderForTask(task, remindersEnabled)` is the single
+entry point CRUD thunks and the sync engine's merge step all call: it
+cancels the task's reminder if reminders are off, the task is done, or
+it's deleted, otherwise it (re)schedules a Notifee trigger notification for
+exactly `dueAt` (skipping anything already in the past), with a custom
+sound (`task_reminder.wav`). Notification permission is requested lazily,
+the first time a reminder actually needs scheduling, rather than an
+upfront cold-boot prompt. `settingsSlice.remindersEnabled` backs the
+Profile screen's toggle for real.
 
 **Theming.** `ThemeProvider` follows the system color scheme by default with
 a manual override (see the Profile screen), exposing a small `colors` /
@@ -116,6 +120,7 @@ Firebase setup below), not in `.env`.
 | Offline storage | `realm` | Reactive local queries and a schema close to the TS models, avoids hand-written SQL migrations |
 | Auth / cloud sync target | `@react-native-firebase/*` | Native SDK rather than the Firebase JS SDK - better background/offline behavior on RN |
 | Local notifications | `notifee` | Handles scheduled trigger notifications (task reminders) without a custom native module |
+| Date/time picker | `@react-native-community/datetimepicker` | Native date + time selection for a task's due date, feeding `Task.dueAt` directly |
 | Env config | `react-native-config` | Standard bare-RN multi-environment story (`ENVFILE` + per-platform native wiring) |
 | Gestures | `react-native-gesture-handler` | Swipe-to-delete on task rows, via `PanGestureHandler` + RN's `Animated` (no Reanimated dependency needed for a binary open/closed swipe) |
 | Connectivity | `@react-native-community/netinfo` | Drives the real online/offline state that triggers the sync engine |
@@ -166,6 +171,24 @@ file actually works.
   into the Xcode project (with "Copy items if needed" and the app target's
   membership checked) to finish this. Until then, iOS falls back to the
   system font, same as before these were bundled.
+
+### Notification sound
+
+Reminders play a custom sound (`task_reminder.wav`, sourced from Mixkit -
+double-check its license terms before shipping to a store) instead of the
+system default.
+
+- **Android** - works out of the box. The file lives at
+  `android/app/src/main/res/raw/task_reminder.wav` and is referenced by
+  the notification channel (`src/notifications/reminders.ts`). The channel
+  ID was bumped to `task-reminders-v2` when the sound was added, because
+  Android notification channels are immutable once created on a device -
+  without the ID bump, anyone who'd already run the app would keep getting
+  the old (default-sound) channel forever.
+- **iOS** - same pattern as the fonts: the file is at
+  `ios/TaskFlow/Sounds/task_reminder.wav` and referenced in code, but still
+  needs to be dragged into the Xcode project's "Copy Bundle Resources"
+  build phase to actually be found at runtime.
 
 ### Firebase setup
 
@@ -237,16 +260,21 @@ limitations for what that means for confidence level.
   here). It gives confidence the reducers, thunk orchestration, and
   conflict rule are correct in isolation; it is not a substitute for the
   end-to-end device verification called out throughout this list.
-- iOS font bundling is half-done: files and `Info.plist` entries are in
-  place, but they still need to be dragged into the Xcode project's
-  "Copy Bundle Resources" build phase (see Fonts above) - not verifiable
-  without a Mac, same root cause as the `.xcconfig` item above.
-- Due dates come from three preset chips (Today/Tomorrow/Next week), each
-  mapped to a fixed default time, not a real date/time picker - see
-  `src/features/tasks/dueDates.ts` and `INTERVIEW_PREP.md`.
+- iOS font and notification-sound bundling are both half-done: files and
+  `Info.plist`/code references are in place, but both still need to be
+  dragged into the Xcode project's "Copy Bundle Resources" build phase
+  (see Fonts/Notification sound above) - not verifiable without a Mac,
+  same root cause as the `.xcconfig` item above.
 - No exact-alarm permission requested on Android, so reminder timing is
   "inexact" per the OS's battery-saving rules (can drift by a few minutes)
-  rather than to-the-second.
+  rather than to-the-second, even though it's now scheduled for the exact
+  picked time rather than a rounded-off lead time.
+- The Android date/time picker chains two native dialogs (date, then
+  time) via two sequential `DateTimePickerAndroid.open()` calls rather
+  than one combined `datetime` mode, because Android's picker only
+  supports `date` or `time` individually - this is the standard pattern
+  for this library, not a workaround, but it does mean two taps instead
+  of one compared to iOS's single combined picker.
 - The sync engine pulls the whole Firestore collection for the signed-in
   user on every run rather than filtering by a last-synced timestamp - fine
   at take-home scale, but a real app with a large task history would want

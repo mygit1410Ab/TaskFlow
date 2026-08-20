@@ -54,14 +54,21 @@ state, no-op auth) rather than bolting features on unfinished ones.
 ## Phase 5 - Push Notifications ✅
 
 - [x] `notifee` install; permission requested lazily the first time a reminder actually needs scheduling (not an upfront cold-boot prompt)
-- [x] Added `Task.dueAt` (epoch ms) - the Add screen's preset due chips (`src/features/tasks/dueDates.ts`) now compute a real timestamp, not just the `dueLabel` display string. Deliberate scope cut: no full date/time picker, see README
+- [x] Added `Task.dueAt` (epoch ms), now set from a real date/time picker (`@react-native-community/datetimepicker`) on the Add screen rather than preset chips - see the Date/time picker entry below
 - [x] Realm schema bumped to `schemaVersion: 2` for the additive `dueAt` field
-- [x] `src/notifications/reminders.ts`'s `syncReminderForTask(task, remindersEnabled)` is the single entry point: cancels if reminders are off / task is done or deleted, otherwise (re)schedules 30 minutes before `dueAt` - called from `taskAdded`/`taskToggled` (cancel-or-reschedule on completion toggle) and from the sync engine's merge step (a remote edit updates the local reminder too); `taskDeleted` cancels directly
+- [x] `src/notifications/reminders.ts`'s `syncReminderForTask(task, remindersEnabled)` is the single entry point: cancels if reminders are off / task is done or deleted, otherwise (re)schedules a trigger notification for exactly `dueAt` - called from `taskAdded`/`taskToggled` (cancel-or-reschedule on completion toggle) and from the sync engine's merge step (a remote edit updates the local reminder too); `taskDeleted` cancels directly
+- [x] Custom notification sound (`task_reminder.wav`, user-supplied) - Android channel bumped to `task-reminders-v2` since channel sound is immutable once created on a device; iOS wired via the per-notification `sound` field, same "needs Xcode Copy Bundle Resources" caveat as the bundled fonts
 - [x] New `settingsSlice` (`remindersEnabled`) backs the Profile screen's "Due-date reminders" toggle for real, replacing local-only state; the other two toggles (team updates, biometric lock) stay cosmetic placeholders - out of scope (bonus FCM / biometrics)
 - [x] Android manifest: `POST_NOTIFICATIONS` permission added; exact-alarm permission deliberately not requested (inexact scheduling is fine at this scope, avoids Play Store review friction)
 - [x] Jest mock for `@notifee/react-native` (`__mocks__/`)
 - [ ] (Bonus, not attempted) `@react-native-firebase/messaging` for remote push
-- [ ] Manual verification (a scheduled reminder actually firing on a device, permission prompt flow) - not run yet, no device in this environment
+- [ ] Manual verification (a scheduled reminder actually firing on a device, with sound, at exactly the picked time; permission prompt flow) - not run yet, no device in this environment
+
+### Date/time picker (added after initial Phase 5 delivery)
+
+- [x] `@react-native-community/datetimepicker` - the Add screen's Due field is now a real date + time picker (Android: chained native date dialog → time dialog via `DateTimePickerAndroid.open`; iOS: inline `datetime` mode picker), replacing the three preset chips
+- [x] `dueDates.ts` rewritten: `defaultDueDate()` (tomorrow 9am, the picker's starting value) + `formatDueLabel(date)` (contextual "Today/Tomorrow/`Wed 21 Aug` · time" display string, computed from the picked date)
+- [x] `TaskRow`'s "due soon" highlight now compares `task.dueAt` against `Date.now()` directly instead of regex-matching `dueLabel` text (which is free-form now, not a fixed set of presets)
 
 ## Phase 6 - Polish & Delivery (in progress)
 

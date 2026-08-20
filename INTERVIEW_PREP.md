@@ -136,19 +136,24 @@ schedule/cancel) is exactly the kind of thing that drifts out of sync as
 the app grows.
 
 Inside, it cancels if reminders are off / the task is done / it's deleted,
-otherwise it schedules a Notifee trigger notification 30 minutes before
-`Task.dueAt`, skipping anything already in the past.
+otherwise it schedules a Notifee trigger notification for exactly
+`Task.dueAt` (a custom sound plays too - `task_reminder.wav`), skipping
+anything already in the past.
 
 ## "Where does `dueAt` actually come from - is there a date picker?"
 
-No, deliberately not. The Add screen offers three preset chips (Today /
-Tomorrow / Next week), each mapped to a fixed default time in
-`src/features/tasks/dueDates.ts`. A full date/time picker would need
-another native dependency (`@react-native-community/datetimepicker`) and
-meaningfully more UI for something that isn't the point being assessed
-here - I'd rather ship the reminder *pipeline* (schedule/cancel/reschedule
-tied correctly to task lifecycle) working correctly against a simplified
-input than a real picker feeding into a half-working pipeline.
+Yes - `@react-native-community/datetimepicker` on the Add screen. It
+started as three preset chips (Today/Tomorrow/Next week) deliberately, so
+I could ship the reminder *pipeline* (schedule/cancel/reschedule tied
+correctly to task lifecycle) working against a simplified input before
+adding picker UI on top of it - proving the pipeline first meant that when
+the picker did land, it was a pure input-source swap (`AddTaskScreen` now
+produces a `Date` instead of picking from a list), not new logic in the
+reminder system itself. Android and iOS diverge slightly here: Android's
+native picker only supports `date` or `time` individually, so
+`openDuePicker` opens the date dialog, then chains into the time dialog on
+selection and merges the two Date objects; iOS supports a single
+`datetime` mode picker directly.
 
 ## "Why request notification permission lazily instead of on app launch?"
 
@@ -196,13 +201,15 @@ not the JSX.
 ## "What would you do differently with more time?"
 
 - Field-level conflict merge instead of last-write-wins for sync.
-- A real date/time picker instead of the three preset due chips.
+- A single combined date+time picker on Android (two chained dialogs works,
+  but a Material date+time sheet would be one tap fewer).
 - Component tests for the screens, not just the state layer.
 - Integration tests around the sync engine specifically (the pure
   `isRemoteNewer` unit test covers the conflict rule, but not the full
   push-then-pull orchestration against a real or emulated Firestore).
-- Finish the iOS side of both the fonts and the multi-environment
-  `.xcconfig` wiring - both are "needs a Mac," not "needs more thought."
+- Finish the iOS side of the fonts, the notification sound, and the
+  multi-environment `.xcconfig` wiring - all three are "needs a Mac," not
+  "needs more thought."
 
 ## Likely curveballs
 
