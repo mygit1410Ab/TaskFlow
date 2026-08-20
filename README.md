@@ -5,11 +5,12 @@ edited locally against a Realm database and reconciled with Firestore once
 the device is back online, so the app stays fully usable on a flight or in a
 dead zone.
 
-Status: **Phase 1 - Foundation & Architecture** is done; **Phase 2 -
-Authentication** is in progress (Android wired to a real Firebase project,
-iOS pending). See [`PHASES.md`](./PHASES.md) for what's built vs. still
-tracked, and [`INTERVIEW_PREP.md`](./INTERVIEW_PREP.md) for the reasoning
-behind the bigger calls below.
+Status: **Phase 1 (Foundation & Architecture)** and **Phase 3 (Task
+Management)** are done; **Phase 2 (Authentication)** is in progress (Android
+wired to a real Firebase project, iOS pending). See
+[`PHASES.md`](./PHASES.md) for what's built vs. still tracked, and
+[`INTERVIEW_PREP.md`](./INTERVIEW_PREP.md) for the reasoning behind the
+bigger calls below.
 
 ## Architecture
 
@@ -42,15 +43,20 @@ living inside them.
 **State.** Redux Toolkit owns `auth` and `tasks`. `tasksSlice` uses
 `createEntityAdapter` since the list is keyed, frequently updated by id, and
 benefits from the adapter's built-in selectors instead of hand-rolled array
-lookups. Task CRUD is currently plain reducers seeded with sample data;
-Phase 3 swaps the reducer bodies for thunks that read/write Realm first
-(instant UI feedback offline) and Phase 4 adds the Firestore sync pass on
-top - the action names and shapes are designed to survive that swap.
+lookups. Task CRUD (`taskAdded`, `taskToggled`, `taskDeleted`,
+`subtaskToggled`) is now thunks that write to Realm first, then update
+Redux with the same plain-reducer shape Phase 1 shipped - the action names
+and call sites in screens never had to change. Phase 4 adds a Firestore
+sync pass on top of the same Realm writes.
 
 **Offline storage.** Realm (`src/db/schemas/Task.ts`) is the source of truth
-on-device. Each record carries `isSynced` / `isDeleted` so the sync engine
-can do a cheap tombstone-based reconciliation with Firestore instead of
-diffing full documents.
+on-device, one file per signed-in user (`src/db/realm.ts`'s
+`openRealmForUser(uid)`) so switching accounts on the same device can't leak
+data between them. `useTasksSession` opens that user's Realm and hydrates
+`tasksSlice` from it on sign-in, and closes it on sign-out. Each record
+carries `isSynced` / `isDeleted` so the sync engine can do a cheap
+tombstone-based reconciliation with Firestore instead of diffing full
+documents - deletes set `isDeleted: true` rather than removing the row.
 
 **Theming.** `ThemeProvider` follows the system color scheme by default with
 a manual override (see the Profile screen), exposing a small `colors` /
@@ -74,7 +80,7 @@ Firebase setup below), not in `.env`.
 | Auth / cloud sync target | `@react-native-firebase/*` | Native SDK rather than the Firebase JS SDK - better background/offline behavior on RN |
 | Local notifications | `notifee` (Phase 5) | Handles scheduled/repeating reminders without a custom native module |
 | Env config | `react-native-config` | Standard bare-RN multi-environment story (`ENVFILE` + per-platform native wiring) |
-| Gestures | `react-native-gesture-handler` | Backing swipe-to-delete task rows (Phase 3) |
+| Gestures | `react-native-gesture-handler` | Swipe-to-delete on task rows, via `PanGestureHandler` + RN's `Animated` (no Reanimated dependency needed for a binary open/closed swipe) |
 
 ## Running the app
 
@@ -135,14 +141,18 @@ fall back to debug signing otherwise.
   restore are implemented but not manually verified yet.
 - Realm's native postinstall (`node-gyp rebuild` / prebuild download) didn't
   run in the environment this was scaffolded in (script-execution is gated
-  there); run `npm install` in a normal shell, or `npm approve-scripts`, so
-  the native binary actually builds before running the app.
+  there), so Realm CRUD is implemented and type-checks but hasn't run
+  against a real native binary yet; run `npm install` in a normal shell, or
+  `npm approve-scripts`, so it actually builds before running the app.
 - iOS multi-environment wiring (`ios/Config.xcconfig` + a scheme pre-action
   script) needs a manual step in Xcode - see
   `node_modules/react-native-config/README.md` - this wasn't verifiable
   without a Mac.
-- Task list/detail/add screens run on seeded local state, not Realm or
-  Firestore, until Phase 3.
+- Task add/toggle/delete and the swipe gesture are implemented but not
+  manually verified on a device/emulator in this environment (see
+  `PHASES.md`).
 - No automated tests beyond the default App render test yet (now with
-  Jest mocks for `@react-native-firebase/app`/`auth` under `__mocks__/`);
-  Phase 6 adds real coverage for the slices and sync logic.
+  Jest mocks for `@react-native-firebase/app`/`auth` and `realm` under
+  `__mocks__/`); Phase 6 adds real coverage for the slices and sync logic.
+- Firestore sync isn't wired up yet - `isSynced` stays `false` on every
+  local write until Phase 4.

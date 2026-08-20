@@ -27,12 +27,16 @@ state, no-op auth) rather than bolting features on unfinished ones.
 - [x] Jest mocks for `@react-native-firebase/app`/`auth` (`__mocks__/`) so tests don't need a real native runtime
 - [ ] Manual end-to-end verification against the real Firebase project (sign up, sign in, wrong password, cold-start session restore) - not run yet, no device/emulator in this environment
 
-## Phase 3 - Task Management (CRUD)
+## Phase 3 - Task Management (CRUD) ✅
 
-- [ ] Per-user Realm (partitioned by `ownerId`), opened on sign-in / closed on sign-out
-- [ ] Swap `tasksSlice`'s CRUD reducers for thunks that read/write Realm first
-- [ ] Swipe-to-delete on task rows (`react-native-gesture-handler`)
-- [ ] Wire the Add screen's subtasks/priority/due picker to persisted data instead of local-only state
+- [x] Per-user Realm (`src/db/realm.ts`'s `openRealmForUser(uid)`, file path keyed by uid), opened by `useTasksSession` on sign-in and closed on sign-out
+- [x] `tasksSlice`'s CRUD is now thunks (`taskAdded`, `taskToggled`, `taskDeleted`, `subtaskToggled`) that write to Realm first, then update Redux - same names/call shapes as the Phase 1 placeholder reducers, so screens didn't need to change
+- [x] Swipe-to-delete on task rows (`PanGestureHandler` + `Animated`, no Reanimated dependency added just for this)
+- [x] Add screen's form already dispatched `taskAdded` with the same input shape - now persists through the thunk with no screen change needed
+- [x] Deletes are tombstoned (`isDeleted: true`, not removed from Realm) so Phase 4's sync engine can still push them
+- [x] Removed the Phase 1 seed task data - `tasksSlice` starts empty and is hydrated from Realm on sign-in
+- [x] Jest mock for `realm` (`__mocks__/realm.js`) - the native binding isn't available under Jest (or built at all in this sandboxed dev environment, see known limitations)
+- [ ] Manual verification on a real device/emulator (add/toggle/delete/swipe, persisting across app restarts) - not run yet in this environment
 
 ## Phase 4 - Offline Sync
 

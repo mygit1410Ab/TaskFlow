@@ -51,14 +51,45 @@ collection keyed by id, read as a sorted list, updated by id constantly
 and keeps updates O(1) instead of `.map()`-ing the whole array on every
 toggle.
 
-## "Why is task CRUD not calling Firebase/Realm yet?"
+## "Walk me through how task CRUD actually persists now."
 
-Deliberate sequencing, not an oversight - I built the navigation/state/
-theme shell first with the exact action names and shapes (`taskAdded`,
-`taskToggled`, `subtaskToggled`, ...) that the eventual Realm-backed thunks
-will use, so swapping the reducer bodies for async persistence in Phase 3
-doesn't ripple out to every screen that dispatches them. I'd rather show a
-clean seam here than a rushed, half-wired Firestore call.
+`tasksSlice`'s `taskAdded`/`taskToggled`/`taskDeleted`/`subtaskToggled` are
+thunks: each does a `realm.write()` first, then dispatches an internal
+`*Local` plain reducer to update Redux with the same result. Screens still
+call `dispatch(taskToggled(id))` exactly like they did against the Phase 1
+placeholder reducers - the public name and shape didn't change, only what's
+inside. That was deliberate sequencing from Phase 1, not luck: I designed
+the action shapes around what a Realm write would eventually need before
+Realm was actually wired in.
+
+Deletes set `isDeleted: true` in Realm rather than removing the row (same
+tombstone idea the sync design uses), and `taskAdded` needs `ownerId` for
+the eventual per-user Firestore documents, so I only pass the pieces of
+Redux state each thunk actually needs (like `auth.user.uid`) rather than
+importing `RootState` into the slice file - avoids a circular import
+between `store/` and `features/tasks/`.
+
+## "Why one Realm file per user instead of one shared file with an ownerId filter?"
+
+Both would work; I went with `openRealmForUser(uid)` writing to a
+`<uid>.realm` path because it makes cross-account leakage structurally
+impossible rather than something every query has to remember to filter
+for - if a query forgets an `ownerId` clause on a shared file, someone
+sees another account's tasks. With one file per user, a forgotten filter
+just means an unnecessary predicate, not a data leak. Cost is
+`useTasksSession` needing to open/close explicitly on sign-in/out, which
+is a few lines against that guarantee.
+
+## "Why build swipe-to-delete with PanGestureHandler + Animated instead of Reanimated?"
+
+`react-native-gesture-handler`'s own `Swipeable`/`ReanimatedSwipeable`
+components need `react-native-reanimated` as a peer, which isn't installed.
+Pulling in Reanimated - another sizeable native dependency with its own
+Babel plugin - for a single binary open/closed swipe felt disproportionate,
+so I wired the pan gesture straight to an `Animated.Value` and a spring
+snap instead. If more complex gesture-driven UI shows up later (drag
+reorder, richer transitions), that's the point where Reanimated would
+actually earn its place.
 
 ## "Why a bottom-tab navigator wrapped in a stack, instead of just a stack?"
 
