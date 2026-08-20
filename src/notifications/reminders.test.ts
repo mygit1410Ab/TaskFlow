@@ -56,8 +56,20 @@ describe('syncReminderForTask', () => {
     expect(mockNotifee.requestPermission).toHaveBeenCalled();
     expect(mockNotifee.createChannel).toHaveBeenCalled();
     expect(mockNotifee.createTriggerNotification).toHaveBeenCalledWith(
-      expect.objectContaining({ id: 'task-reminder-task-1', title: task.title }),
-      expect.objectContaining({ timestamp: task.dueAt }),
+      expect.objectContaining({
+        id: 'task-reminder-task-1',
+        title: task.title,
+        // A generated silhouette icon, not the full-color app icon - Android
+        // forces status-bar icons to a white silhouette regardless, so the
+        // app icon alone renders as an unrecognizable blob.
+        android: expect.objectContaining({ smallIcon: 'ic_notification' }),
+      }),
+      expect.objectContaining({
+        timestamp: task.dueAt,
+        // AlarmManager, not Notifee's default WorkManager - WorkManager
+        // work can be deferred or dropped once the app process is killed.
+        alarmManager: expect.objectContaining({ type: expect.anything() }),
+      }),
     );
     expect(mockNotifee.cancelTriggerNotification).not.toHaveBeenCalled();
   });

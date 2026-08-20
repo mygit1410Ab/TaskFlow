@@ -1,4 +1,4 @@
-import notifee, { AndroidImportance, AuthorizationStatus, TriggerType, type TimestampTrigger } from '@notifee/react-native';
+import notifee, { AlarmType, AndroidImportance, AuthorizationStatus, TriggerType, type TimestampTrigger } from '@notifee/react-native';
 import type { Task } from '@/features/tasks/tasksSlice';
 
 // Android notification sound lives on the channel and is immutable once
@@ -35,13 +35,35 @@ async function scheduleTaskReminder(task: Task): Promise<void> {
   if (!granted) return;
   await ensureChannel();
 
-  const trigger: TimestampTrigger = { type: TriggerType.TIMESTAMP, timestamp: task.dueAt };
+  const trigger: TimestampTrigger = {
+    type: TriggerType.TIMESTAMP,
+    timestamp: task.dueAt,
+    // Notifee schedules trigger notifications on Android's WorkManager by
+    // default, which is deferrable background work - it can be delayed or
+    // dropped once the app process is killed, especially on OEMs with
+    // aggressive task killers. AlarmManager is the OS mechanism actually
+    // meant for user-visible timed alerts: it fires via a broadcast even
+    // with the app process dead. ALLOW_WHILE_IDLE (not the EXACT variant)
+    // also bypasses Doze deferral without needing the special
+    // SCHEDULE_EXACT_ALARM permission we deliberately didn't request.
+    alarmManager: { type: AlarmType.SET_AND_ALLOW_WHILE_IDLE },
+  };
   await notifee.createTriggerNotification(
     {
       id: notificationId(task.id),
       title: task.title,
       body: `Due now · ${task.dueLabel}`,
-      android: { channelId: CHANNEL_ID, sound: SOUND_NAME, pressAction: { id: 'default' } },
+      android: {
+        channelId: CHANNEL_ID,
+        sound: SOUND_NAME,
+        // Android forces the status-bar icon to a white silhouette on the
+        // alpha channel regardless of what's passed - the full-color app
+        // icon renders as a blurry white blob. ic_notification is a
+        // generated checkmark-only silhouette (see android/app/src/main/
+        // res/drawable-*dpi/) built specifically for this.
+        smallIcon: 'ic_notification',
+        pressAction: { id: 'default' },
+      },
       ios: { sound: `${SOUND_NAME}.wav` },
     },
     trigger,
