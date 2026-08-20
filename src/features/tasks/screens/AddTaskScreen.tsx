@@ -1,0 +1,219 @@
+import React, { useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useNavigation } from '@react-navigation/native';
+import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
+import { priorityColor, typeScale, useTheme } from '@/theme';
+import { useAppDispatch } from '@/store/hooks';
+import { taskAdded, type Priority, type Subtask } from '@/features/tasks/tasksSlice';
+import { ScreenContainer } from '@/shared/components/ScreenContainer';
+import type { MainTabParamList } from '@/navigation/types';
+
+const PRIORITIES: Priority[] = ['High', 'Medium', 'Low'];
+const DUE_OPTIONS = ['Today', 'Tomorrow', 'Next week'];
+
+export function AddTaskScreen() {
+  const { colors } = useTheme();
+  const dispatch = useAppDispatch();
+  const navigation = useNavigation<BottomTabNavigationProp<MainTabParamList>>();
+
+  const [title, setTitle] = useState('');
+  const [note, setNote] = useState('');
+  const [priority, setPriority] = useState<Priority>('Medium');
+  const [due, setDue] = useState(DUE_OPTIONS[0]);
+  const [subs, setSubs] = useState<Subtask[]>([]);
+  const [subInput, setSubInput] = useState('');
+
+  const reset = () => {
+    setTitle('');
+    setNote('');
+    setPriority('Medium');
+    setDue(DUE_OPTIONS[0]);
+    setSubs([]);
+    setSubInput('');
+  };
+
+  const handleAddSub = () => {
+    if (!subInput.trim()) return;
+    setSubs(prev => [...prev, { title: subInput.trim(), done: false }]);
+    setSubInput('');
+  };
+
+  const handleSave = () => {
+    if (!title.trim()) return;
+    dispatch(taskAdded({ title: title.trim(), note: note.trim(), priority, dueLabel: due, subs }));
+    reset();
+    navigation.navigate('Tasks');
+  };
+
+  return (
+    <ScreenContainer>
+      <View style={[styles.header, { backgroundColor: colors.chrome, borderBottomColor: colors.line2 }]}>
+        <Text style={[typeScale.bodyMedium, { color: colors.ink }]}>New task</Text>
+      </View>
+
+      <ScrollView contentContainerStyle={styles.content}>
+        <TextInput
+          value={title}
+          onChangeText={setTitle}
+          placeholder="What needs doing?"
+          placeholderTextColor={colors.muted}
+          style={[styles.titleInput, { color: colors.ink }]}
+        />
+        <TextInput
+          value={note}
+          onChangeText={setNote}
+          placeholder="Add notes, links, acceptance criteria…"
+          placeholderTextColor={colors.muted}
+          multiline
+          numberOfLines={3}
+          style={[styles.noteInput, { backgroundColor: colors.surface, borderColor: colors.line, color: colors.ink }]}
+        />
+
+        <View style={styles.section}>
+          <Text style={[typeScale.label, { color: colors.muted }]}>Priority</Text>
+          <View style={styles.chipRow}>
+            {PRIORITIES.map(p => {
+              const active = priority === p;
+              const color = priorityColor(colors, p);
+              return (
+                <Pressable
+                  key={p}
+                  onPress={() => setPriority(p)}
+                  style={[styles.chip, { borderColor: active ? 'transparent' : colors.line, backgroundColor: active ? color : 'transparent' }]}
+                >
+                  <Text style={{ color: active ? colors.accentInk : colors.muted, fontWeight: '600', fontSize: 14 }}>{p}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
+
+        <View style={styles.section}>
+          <Text style={[typeScale.label, { color: colors.muted }]}>Due</Text>
+          <View style={styles.chipRow}>
+            {DUE_OPTIONS.map(d => {
+              const active = due === d;
+              return (
+                <Pressable
+                  key={d}
+                  onPress={() => setDue(d)}
+                  style={[styles.chip, { borderColor: active ? 'transparent' : colors.line, backgroundColor: active ? colors.ink : 'transparent' }]}
+                >
+                  <Text style={{ color: active ? colors.bg : colors.muted, fontWeight: '600', fontSize: 14 }}>{d}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
+
+        <View style={styles.section}>
+          <Text style={[typeScale.label, { color: colors.muted }]}>Subtasks</Text>
+          <View style={{ gap: 7, marginTop: 9 }}>
+            {subs.map((sub, i) => (
+              <View key={i} style={[styles.subRow, { backgroundColor: colors.surface, borderColor: colors.line }]}>
+                <View style={[styles.subBox, { borderColor: colors.line }]} />
+                <Text style={[typeScale.body, { color: colors.ink }]}>{sub.title}</Text>
+              </View>
+            ))}
+            <View style={styles.addSubRow}>
+              <TextInput
+                value={subInput}
+                onChangeText={setSubInput}
+                placeholder="Add a step"
+                placeholderTextColor={colors.muted}
+                style={[styles.subInput, { borderColor: colors.line, color: colors.ink }]}
+              />
+              <Pressable onPress={handleAddSub} style={[styles.addSubButton, { borderColor: colors.line, backgroundColor: colors.surface }]}>
+                <Text style={{ fontSize: 20, color: colors.ink }}>+</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+
+        <Pressable onPress={handleSave} style={[styles.saveButton, { backgroundColor: colors.accent }]}>
+          <Text style={{ color: colors.accentInk, fontSize: 16, fontWeight: '600' }}>Save task</Text>
+        </Pressable>
+      </ScrollView>
+    </ScreenContainer>
+  );
+}
+
+const styles = StyleSheet.create({
+  header: {
+    paddingHorizontal: 20,
+    paddingVertical: 14,
+    borderBottomWidth: 1,
+  },
+  content: {
+    padding: 22,
+    paddingBottom: 130,
+    gap: 20,
+  },
+  titleInput: {
+    fontSize: 25,
+    fontWeight: '600',
+  },
+  noteInput: {
+    borderWidth: 1,
+    borderRadius: 14,
+    padding: 14,
+    fontSize: 15,
+    lineHeight: 21,
+    textAlignVertical: 'top',
+  },
+  section: {},
+  chipRow: {
+    marginTop: 9,
+    flexDirection: 'row',
+    gap: 8,
+    flexWrap: 'wrap',
+  },
+  chip: {
+    height: 34,
+    paddingHorizontal: 13,
+    borderRadius: 10,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  subRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    borderWidth: 1,
+    borderRadius: 11,
+    padding: 13,
+  },
+  subBox: {
+    width: 15,
+    height: 15,
+    borderRadius: 5,
+    borderWidth: 1.5,
+  },
+  addSubRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  subInput: {
+    flex: 1,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderRadius: 11,
+    paddingHorizontal: 13,
+    paddingVertical: 11,
+    fontSize: 15,
+  },
+  addSubButton: {
+    width: 44,
+    borderWidth: 1,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  saveButton: {
+    height: 54,
+    borderRadius: 15,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+});
