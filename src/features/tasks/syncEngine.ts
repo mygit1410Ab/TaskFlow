@@ -1,5 +1,5 @@
 import { TaskRecord } from '@/db/schemas/Task';
-import { getOpenRealm } from '@/db/realm';
+import { openRealmForUser } from '@/db/realm';
 import { fetchRemoteTasksForUser, pushTaskToFirestore } from '@/api/firebase/firestore';
 import { syncReminderForTask } from '@/notifications/reminders';
 import { syncStarted, syncFinished, syncFailed, taskSyncedLocal, tasksMergedLocal, toTask, type AppThunk, type Task } from './tasksSlice';
@@ -18,11 +18,18 @@ export function isRemoteNewer(remote: Pick<Task, 'updatedAt'>, local: Pick<Task,
 // whole-record overwrite - see INTERVIEW_PREP.md for the tradeoff.
 export function runSync(uid: string): AppThunk<Promise<void>> {
   return async (dispatch, getState) => {
-    const realm = getOpenRealm();
-    if (!realm) return;
-
     dispatch(syncStarted());
     try {
+      // openRealmForUser (not getOpenRealm) deliberately - it resolves to
+      // the already-open instance instantly if useTasksSession already
+      // opened it, but awaits the open if not, instead of silently
+      // no-op'ing. NetInfo's listener fires with the current connectivity
+      // state as soon as it's registered, which can beat useTasksSession's
+      // openRealmForUser(uid) call (real file I/O) to this point - without
+      // this, that race made the very first sync after every app launch
+      // fail silently.
+      const realm = await openRealmForUser(uid);
+
       const pendingIds = Array.from(
         realm.objects(TaskRecord).filtered('ownerId == $0 AND isSynced == false', uid),
       ).map(record => record.id);
