@@ -1,4 +1,6 @@
-import { createEntityAdapter, createSlice, EntityState, PayloadAction } from '@reduxjs/toolkit';
+import { createEntityAdapter, createSlice, PayloadAction, type EntityState, type ThunkAction, type UnknownAction } from '@reduxjs/toolkit';
+import { TaskRecord } from '@/db/schemas/Task';
+import { closeRealm, getOpenRealm, openRealmForUser } from '@/db/realm';
 
 export type Priority = 'High' | 'Medium' | 'Low';
 
@@ -9,6 +11,7 @@ export interface Subtask {
 
 export interface Task {
   id: string;
+  ownerId: string;
   title: string;
   note: string;
   priority: Priority;
@@ -29,73 +32,32 @@ export type TasksState = EntityState<Task, string> & {
   query: string;
 };
 
-// Seed data so the list/detail/add screens have something real to navigate
-// between while Phase 3 replaces these reducers with Realm-backed thunks.
-const seedTasks: Task[] = [
-  {
-    id: '1',
-    title: 'Sketch the offline queue banner',
-    note: 'Cover the pending-count copy and the reconnect action.',
-    priority: 'High',
-    dueLabel: 'Today · 4:00 PM',
-    done: false,
-    subs: [
-      { title: 'Match the sync pill colors to theme tokens', done: true },
-      { title: 'Wire the queue banner visibility', done: false },
-    ],
-    isSynced: true,
-    isDeleted: false,
-    updatedAt: Date.now(),
-  },
-  {
-    id: '2',
-    title: 'Review Realm task schema against Firestore',
-    note: 'Field-by-field diff before Phase 4 sync work starts.',
-    priority: 'High',
-    dueLabel: 'Today · 6:30 PM',
-    done: false,
-    subs: [{ title: 'Confirm subtask nesting shape', done: false }],
-    isSynced: true,
-    isDeleted: false,
-    updatedAt: Date.now(),
-  },
-  {
-    id: '3',
-    title: 'Draft empty and error states for the task list',
-    note: 'First run, no search results, and sync failure.',
-    priority: 'Medium',
-    dueLabel: 'Tomorrow',
-    done: false,
-    subs: [],
-    isSynced: true,
-    isDeleted: false,
-    updatedAt: Date.now(),
-  },
-  {
-    id: '4',
-    title: 'Add getItemLayout to the task FlatList',
-    note: 'Measured row height is 74px including margin.',
-    priority: 'Low',
-    dueLabel: 'Yesterday',
-    done: true,
-    subs: [],
-    isSynced: true,
-    isDeleted: false,
-    updatedAt: Date.now(),
-  },
-];
+const initialState: TasksState = tasksAdapter.getInitialState({
+  filter: 'Active' as const,
+  query: '',
+});
 
-const initialState: TasksState = tasksAdapter.setAll(
-  tasksAdapter.getInitialState({
-    filter: 'Active' as const,
-    query: '',
-  }),
-  seedTasks,
-);
+// Minimal slice of RootState this file actually needs, to avoid a circular
+// import with src/store/index.ts (which imports this slice's reducer).
+type StateWithAuth = { auth: { user: { uid: string } | null } };
+type AppThunk<R = void> = ThunkAction<R, StateWithAuth, unknown, UnknownAction>;
 
-// CRUD here is plain client-state for now - Realm-backed persistence and
-// Firestore sync replace these bodies in Phases 3-4, the action names stay
-// the same so the screens don't need to change.
+function toTask(record: TaskRecord): Task {
+  return {
+    id: record.id,
+    ownerId: record.ownerId,
+    title: record.title,
+    note: record.note,
+    priority: record.priority,
+    dueLabel: record.dueLabel,
+    done: record.done,
+    subs: Array.from(record.subs).map(s => ({ title: s.title, done: s.done })),
+    isSynced: record.isSynced,
+    isDeleted: record.isDeleted,
+    updatedAt: record.updatedAt,
+  };
+}
+
 const tasksSlice = createSlice({
   name: 'tasks',
   initialState,
@@ -106,35 +68,20 @@ const tasksSlice = createSlice({
     queryChanged(state, action: PayloadAction<string>) {
       state.query = action.payload;
     },
-    taskAdded: {
-      reducer(state, action: PayloadAction<Task>) {
-        tasksAdapter.addOne(state, action.payload);
-      },
-      prepare(input: { title: string; note: string; priority: Priority; dueLabel: string; subs: Subtask[] }) {
-        return {
-          payload: {
-            id: String(Date.now()),
-            title: input.title,
-            note: input.note || 'No notes yet.',
-            priority: input.priority,
-            dueLabel: input.dueLabel,
-            done: false,
-            subs: input.subs,
-            isSynced: false,
-            isDeleted: false,
-            updatedAt: Date.now(),
-          } satisfies Task,
-        };
-      },
+    tasksLoaded(state, action: PayloadAction<Task[]>) {
+      tasksAdapter.setAll(state, action.payload);
     },
-    taskToggled(state, action: PayloadAction<string>) {
+    taskAddedLocal(state, action: PayloadAction<Task>) {
+      tasksAdapter.addOne(state, action.payload);
+    },
+    taskToggledLocal(state, action: PayloadAction<string>) {
       const task = state.entities[action.payload];
       if (task) task.done = !task.done;
     },
-    taskDeleted(state, action: PayloadAction<string>) {
+    taskDeletedLocal(state, action: PayloadAction<string>) {
       tasksAdapter.removeOne(state, action.payload);
     },
-    subtaskToggled(state, action: PayloadAction<{ taskId: string; index: number }>) {
+    subtaskToggledLocal(state, action: PayloadAction<{ taskId: string; index: number }>) {
       const task = state.entities[action.payload.taskId];
       const sub = task?.subs[action.payload.index];
       if (sub) sub.done = !sub.done;
@@ -142,7 +89,97 @@ const tasksSlice = createSlice({
   },
 });
 
-export const { filterChanged, queryChanged, taskAdded, taskToggled, taskDeleted, subtaskToggled } =
-  tasksSlice.actions;
+const { tasksLoaded, taskAddedLocal, taskToggledLocal, taskDeletedLocal, subtaskToggledLocal } = tasksSlice.actions;
+export const { filterChanged, queryChanged } = tasksSlice.actions;
 export const tasksSelectors = tasksAdapter.getSelectors<{ tasks: TasksState }>(state => state.tasks);
 export default tasksSlice.reducer;
+
+// --- Realm-backed thunks -----------------------------------------------
+// Same names/call shapes the screens already dispatch
+// (dispatch(taskToggled(id)), dispatch(taskAdded({...})), ...) - only the
+// bodies changed from Phase 1's plain client-state reducers to actually
+// read/write Realm first, so no screen needed to change for this.
+
+export function loadTasksForUser(uid: string): AppThunk<Promise<void>> {
+  return async dispatch => {
+    const realm = await openRealmForUser(uid);
+    const records = realm.objects(TaskRecord).filtered('ownerId == $0 AND isDeleted == false', uid).sorted('updatedAt', true);
+    dispatch(tasksLoaded(Array.from(records).map(toTask)));
+  };
+}
+
+export function tasksSessionEnded(): AppThunk {
+  return dispatch => {
+    closeRealm();
+    dispatch(tasksLoaded([]));
+  };
+}
+
+export function taskAdded(input: { title: string; note: string; priority: Priority; dueLabel: string; subs: Subtask[] }): AppThunk {
+  return (dispatch, getState) => {
+    const realm = getOpenRealm();
+    const ownerId = getState().auth.user?.uid;
+    if (!realm || !ownerId) return;
+
+    const task: Task = {
+      id: String(Date.now()),
+      ownerId,
+      title: input.title,
+      note: input.note || 'No notes yet.',
+      priority: input.priority,
+      dueLabel: input.dueLabel,
+      done: false,
+      subs: input.subs,
+      isSynced: false,
+      isDeleted: false,
+      updatedAt: Date.now(),
+    };
+    realm.write(() => realm.create(TaskRecord, task));
+    dispatch(taskAddedLocal(task));
+  };
+}
+
+export function taskToggled(id: string): AppThunk {
+  return dispatch => {
+    const realm = getOpenRealm();
+    const record = realm?.objectForPrimaryKey(TaskRecord, id);
+    if (!realm || !record) return;
+    realm.write(() => {
+      record.done = !record.done;
+      record.updatedAt = Date.now();
+      record.isSynced = false;
+    });
+    dispatch(taskToggledLocal(id));
+  };
+}
+
+export function taskDeleted(id: string): AppThunk {
+  return dispatch => {
+    const realm = getOpenRealm();
+    const record = realm?.objectForPrimaryKey(TaskRecord, id);
+    if (!realm || !record) return;
+    // Tombstone rather than a hard delete, so a delete made offline can
+    // still be pushed to Firestore once Phase 4's sync engine exists.
+    realm.write(() => {
+      record.isDeleted = true;
+      record.updatedAt = Date.now();
+      record.isSynced = false;
+    });
+    dispatch(taskDeletedLocal(id));
+  };
+}
+
+export function subtaskToggled(input: { taskId: string; index: number }): AppThunk {
+  return dispatch => {
+    const realm = getOpenRealm();
+    const record = realm?.objectForPrimaryKey(TaskRecord, input.taskId);
+    const sub = record?.subs[input.index];
+    if (!realm || !record || !sub) return;
+    realm.write(() => {
+      sub.done = !sub.done;
+      record.updatedAt = Date.now();
+      record.isSynced = false;
+    });
+    dispatch(subtaskToggledLocal(input));
+  };
+}
