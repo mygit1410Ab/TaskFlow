@@ -63,11 +63,13 @@ state, no-op auth) rather than bolting features on unfinished ones.
 - [ ] (Bonus, not attempted) `@react-native-firebase/messaging` for remote push
 - [ ] Manual verification (a scheduled reminder actually firing on a device, permission prompt flow) - not run yet, no device in this environment
 
-## Phase 6 - Polish & Delivery
+## Phase 6 - Polish & Delivery (in progress)
 
-- [ ] Bundle Instrument Sans / IBM Plex Mono font files, link natively
-- [ ] Icon set for the bottom tabs (currently text-only)
-- [ ] iOS `.xcconfig`/scheme wiring finished in Xcode
-- [ ] Unit tests: slices, sync conflict resolution, env wrapper
-- [ ] Performance pass: confirm FlatList `getItemLayout` still matches real row height once fonts land
-- [ ] Final README pass (architecture, libraries, run instructions, known limitations already drafted in Phase 1 - revisit once later phases land)
+- [x] Bundled the real Instrument Sans (variable font, one file - `fontWeight` selects Regular/Medium/SemiBold rather than separate family names) and IBM Plex Mono Regular font files - see `licenses/fonts/` for their OFL license text
+- [x] Android: fonts load automatically from `android/app/src/main/assets/fonts/` (filename-based, no build config needed) - working
+- [ ] iOS: font files copied to `ios/TaskFlow/Fonts/` and declared in `Info.plist`'s `UIAppFonts`, but still need to be added to the Xcode project's "Copy Bundle Resources" build phase before they actually resolve - manual Xcode step, same category as the `.xcconfig` item below
+- [x] Icon set for the bottom tabs - `react-native-svg` + `src/navigation/TabIcons.tsx`, matching the approved design's exact icon paths (replaces the Phase 1 text-only tabs)
+- [ ] iOS `.xcconfig`/scheme wiring finished in Xcode - still pending, unverifiable without a Mac in this environment
+- [x] Unit tests: `authSlice`, `tasksSlice` thunks (against a fake Realm + mocked notifications), `settingsSlice`, sync conflict resolution (`isRemoteNewer`, extracted as a pure function specifically to be unit-testable), `env` wrapper (happy path + the missing-var throw), reminder scheduling branch logic (`syncReminderForTask`) - 7 suites, 24 tests, all passing
+- [x] Performance: `getItemLayout`'s row-height assumption is safe by construction, not just by luck - `TaskRow`'s wrapper/row have an explicit fixed `height: ROW_HEIGHT` in `StyleSheet`, the title is `numberOfLines={1}`, so real font metrics can't make a row taller than the constant `FlatList` already assumes
+- [ ] Final README pass - in progress alongside this phase, not yet a dedicated closing pass

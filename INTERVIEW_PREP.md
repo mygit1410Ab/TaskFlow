@@ -158,17 +158,51 @@ you ask once without the user going to Settings. `ensurePermission()` only
 runs inside `scheduleTaskReminder`, so the prompt appears the first time
 it's actually earned: right after creating a task with a future due date.
 
+## "Why real font files now, when you skipped them before?"
+
+Not indecision - sequencing. Every earlier phase deliberately avoided
+adding a dependency (Reanimated, an icon font, real fonts) before it had a
+concrete job to do, so the dependency list stays honest about what's
+actually load-bearing. Phase 6 is explicitly the polish pass, so bundling
+the real Instrument Sans/IBM Plex Mono files and adding `react-native-svg`
+for the tab icons is that same discipline pointed at "now it's time,"
+not "we forgot earlier." I'd rather explain a sequenced choice than pretend
+everything was done in one pass.
+
+One real wrinkle worth mentioning: Instrument Sans on Google Fonts ships as
+a single variable font (no separate Regular/Medium/SemiBold files), so
+`typeScale` now selects weight via the `fontWeight` style property against
+one `fontFamily` rather than three different family-name strings the way
+I'd originally stubbed it. That's the more correct approach for a variable
+font anyway, not a workaround.
+
+## "How did you decide what to unit test, given the time you had?"
+
+I prioritized logic with real branching over logic that's just plumbing.
+`isRemoteNewer` (the sync conflict rule) got pulled out of `runSync`
+specifically so it could be tested as a pure function instead of needing a
+Realm/Firestore integration harness - that's the single highest-value test
+in the suite, since a conflict-resolution bug is silent and hard to notice
+without one. `tasksSlice`'s thunks get tested against a small hand-rolled
+fake Realm (a `Map` plus `write`/`create`/`objectForPrimaryKey`) rather than
+mocking every method individually, because the thunks' actual contract is
+"the Realm write happened and Redux reflects it," and a fake that behaves
+like a tiny real database exercises that more honestly than asserting
+individual mock calls would. I didn't write tests for the screens
+themselves (component/snapshot tests) - given the time available, I judged
+the state-and-persistence layer as where a regression would actually hurt,
+not the JSX.
+
 ## "What would you do differently with more time?"
 
-- Bundle the actual Instrument Sans / IBM Plex Mono fonts instead of
-  falling back to system fonts.
 - Field-level conflict merge instead of last-write-wins for sync.
 - A real date/time picker instead of the three preset due chips.
-- A proper icon set on the tab bar (currently text-only, deliberately, to
-  avoid pulling in an SVG/icon dependency before it earned its place).
-- Integration tests around the sync engine specifically, since that's
-  where the actual risk in this app lives - the CRUD screens are the easy
-  part.
+- Component tests for the screens, not just the state layer.
+- Integration tests around the sync engine specifically (the pure
+  `isRemoteNewer` unit test covers the conflict rule, but not the full
+  push-then-pull orchestration against a real or emulated Firestore).
+- Finish the iOS side of both the fonts and the multi-environment
+  `.xcconfig` wiring - both are "needs a Mac," not "needs more thought."
 
 ## Likely curveballs
 

@@ -7,24 +7,29 @@ dead zone.
 
 Status: **Phase 1 (Foundation)**, **Phase 3 (Task Management)**,
 **Phase 4 (Offline Sync)**, and **Phase 5 (Push Notifications)** are done;
-**Phase 2 (Authentication)** is in progress (Android wired to a real
-Firebase project, iOS pending). See [`PHASES.md`](./PHASES.md) for what's
-built vs. still tracked, and [`INTERVIEW_PREP.md`](./INTERVIEW_PREP.md) for
-the reasoning behind the bigger calls below.
+**Phase 2 (Authentication)** and **Phase 6 (Polish & Delivery)** are in
+progress (Android auth is wired to a real Firebase project, iOS pending;
+fonts/icons/tests landed, iOS-specific polish is what's left). See
+[`PHASES.md`](./PHASES.md) for what's built vs. still tracked, and
+[`INTERVIEW_PREP.md`](./INTERVIEW_PREP.md) for the reasoning behind the
+bigger calls below.
 
 ## Architecture
 
 ```
 src/
+  api/firebase/ auth.ts, firestore.ts - thin wrappers around the modular Firebase SDKs
   config/       typed react-native-config wrapper
-  db/           Realm schema + instance (local-first storage)
+  db/           Realm schema + per-user session (local-first storage)
+  notifications/ Notifee-backed reminder scheduling
   store/        Redux Toolkit store, typed hooks
   theme/        color tokens, typography, ThemeProvider (light/dark)
-  navigation/   Auth stack, bottom-tab app stack, root switcher
+  navigation/   Auth stack, bottom-tab app stack, root switcher, tab icons
   features/
     auth/       authSlice + Login/SignUp screens
-    tasks/      tasksSlice + task list/detail/add screens
+    tasks/      tasksSlice + sync engine + task list/detail/add screens
     profile/    profile/settings screen
+    settings/   settingsSlice (reminders toggle)
   shared/       cross-feature components (ScreenContainer, etc.)
 ```
 
@@ -38,7 +43,11 @@ keeps the diff for "add a field to a task" inside one folder.
 between an `AuthStack` (Login, SignUp) and an `AppStack`. The app stack is a
 native-stack wrapping a bottom-tab navigator (Tasks / Add / Profile) so that
 `TaskDetail` can still be pushed full-screen on top of the tabs instead of
-living inside them.
+living inside them. Tab icons (`src/navigation/TabIcons.tsx`) are
+`react-native-svg` paths matching the approved design exactly, rendered via
+module-level (not inline-in-render) icon functions so react-navigation
+doesn't see a new component identity - and thus remount the icon - on every
+render.
 
 **State.** Redux Toolkit owns `auth` and `tasks`. `tasksSlice` uses
 `createEntityAdapter` since the list is keyed, frequently updated by id, and
@@ -110,6 +119,7 @@ Firebase setup below), not in `.env`.
 | Env config | `react-native-config` | Standard bare-RN multi-environment story (`ENVFILE` + per-platform native wiring) |
 | Gestures | `react-native-gesture-handler` | Swipe-to-delete on task rows, via `PanGestureHandler` + RN's `Animated` (no Reanimated dependency needed for a binary open/closed swipe) |
 | Connectivity | `@react-native-community/netinfo` | Drives the real online/offline state that triggers the sync engine |
+| Icons | `react-native-svg` | Renders the bottom tab icons as real vector paths matching the design, instead of an icon font (avoids pulling in a whole glyph set for three icons) |
 
 ## Running the app
 
@@ -140,12 +150,22 @@ bundle exec pod install
 
 ### Fonts
 
-The design calls for Instrument Sans (UI) and IBM Plex Mono (labels/mono
-accents). The font files aren't bundled yet - `src/theme/typography.ts`
-references the family names, and React Native silently falls back to the
-platform default font until the `.ttf` files are added under
-`assets/fonts` and linked (`npx react-native-asset` + `UIAppFonts` entries
-on iOS).
+Instrument Sans (UI) and IBM Plex Mono (labels/mono accents) are bundled
+(SIL Open Font License - see `licenses/fonts/`). Instrument Sans ships as
+one variable font file; `src/theme/typeScale` selects Regular/Medium/
+SemiBold via `fontWeight`, not separate family names, since that's how the
+file actually works.
+
+- **Android** - works out of the box. Files live at
+  `android/app/src/main/assets/fonts/` and are picked up automatically by
+  filename; no gradle changes needed.
+- **iOS** - the same files are copied to `ios/TaskFlow/Fonts/` and declared
+  in `Info.plist`'s `UIAppFonts`, but iOS also requires the files to be
+  added to the Xcode project's "Copy Bundle Resources" build phase before
+  they'll actually be found at runtime - drag `ios/TaskFlow/Fonts/*.ttf`
+  into the Xcode project (with "Copy items if needed" and the app target's
+  membership checked) to finish this. Until then, iOS falls back to the
+  system font, same as before these were bundled.
 
 ### Firebase setup
 
@@ -162,6 +182,33 @@ beyond enabling it is required, since documents are created on first write.
 Release builds sign with `android/keystore.properties` (gitignored, see
 `android/keystore.properties.example` for the template) if present, and
 fall back to debug signing otherwise.
+
+### Testing
+
+```sh
+npm test
+```
+
+7 suites / 24 tests, all pure unit tests (no emulator, no real native
+runtime):
+
+- `authSlice.test.ts`, `settingsSlice.test.ts` - reducer behavior
+- `tasksSlice.test.ts` - the exported CRUD thunks (`taskAdded`,
+  `taskToggled`, `taskDeleted`, `subtaskToggled`) dispatched against a real
+  Redux store, with `@/db/realm` and `@/notifications/reminders` mocked via
+  `jest.mock` and a small in-memory fake Realm standing in for the real one
+- `syncEngine.test.ts` - `isRemoteNewer`, the last-write-wins comparison
+  pulled out of `runSync` specifically so the conflict rule is testable
+  without a Realm/Firestore round trip
+- `env.test.ts` - the happy path plus the missing-required-var throw (via
+  `jest.resetModules` + `jest.doMock` to re-import `env.ts` with a
+  deliberately incomplete config)
+- `reminders.test.ts` - `syncReminderForTask`'s cancel-vs-schedule branches
+  against the `@notifee/react-native` mock
+
+Everything native (`realm`, `@react-native-firebase/*`, `@notifee/react-native`,
+`react-native-config`) is stubbed under `__mocks__/` - see Known
+limitations for what that means for confidence level.
 
 ## Known limitations
 
@@ -185,11 +232,15 @@ fall back to debug signing otherwise.
   device/emulator in this environment (see `PHASES.md`) - in particular,
   a Notifee permission prompt and an actual reminder firing have not been
   seen fire for real.
-- No automated tests beyond the default App render test yet (now with
-  Jest mocks for `@react-native-firebase/app`/`auth`/`firestore`, `realm`,
-  `react-native-config`, `@notifee/react-native`, and the official
-  `@react-native-community/netinfo` mock under `__mocks__/`); Phase 6 adds
-  real coverage for the slices and sync logic.
+- Unit test coverage (7 suites, 24 tests - see Testing above) is all
+  logic-level against mocks, by necessity (no native runtime available
+  here). It gives confidence the reducers, thunk orchestration, and
+  conflict rule are correct in isolation; it is not a substitute for the
+  end-to-end device verification called out throughout this list.
+- iOS font bundling is half-done: files and `Info.plist` entries are in
+  place, but they still need to be dragged into the Xcode project's
+  "Copy Bundle Resources" build phase (see Fonts above) - not verifiable
+  without a Mac, same root cause as the `.xcconfig` item above.
 - Due dates come from three preset chips (Today/Tomorrow/Next week), each
   mapped to a fixed default time, not a real date/time picker - see
   `src/features/tasks/dueDates.ts` and `INTERVIEW_PREP.md`.
